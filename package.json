@@ -1,0 +1,35 @@
+{
+  "name": "valdraex-os",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "offline": "node serve.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "node --check public/os/core.mjs && node --check public/os/ui.mjs && node --check public/sw.js",
+    "test": "node --test tests/core.test.mjs tests/records.test.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "firebase": "^12.7.0",
+    "lucide-react": "^0.562.0",
+    "motion": "^12.23.0",
+    "next": "^16.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-is": "^19.2.0",
+    "recharts": "^3.6.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,35 @@
+const cacheName = 'valdraex-app-v3';
+const shell = ['index.html', 'style.css', 'ui.mjs', 'core.mjs', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'discipline-crystal.webp'].map(x => '/os/'+x);
+self.addEventListener('install', e => e.waitUntil(caches.open(cacheName).then(c => c.addAll(shell))));
+self.addEventListener('activate', e => e.waitUntil((async() => {
+  for (const key of await caches.keys())if (key.startsWith('valdraex-app-') && key !== cacheName)await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin)return;
+  if (req.mode === 'navigate' && ['/', '/os/', '/os/index.html'].includes(url.pathname)){
+    e.respondWith((async() => {
+      const c = await caches.open(cacheName);
+      try {
+        const r = await fetch(req);
+        if (r.ok && !r.redirected) await c.put(url.pathname, r.clone());
+        return r;
+      } catch {
+        return await c.match(url.pathname) || await c.match('/os/index.html') || Response.error();
+      }
+    })());
+    return
+  }
+  if (shell.includes(url.pathname) || url.pathname.startsWith('/_next/static/'))e.respondWith((async() => {
+    const c = await caches.open(cacheName);
+    try{
+      const r = await fetch(req);
+      if (r.ok)await c.put(req, r.clone());
+      return r
+    }catch{
+      const saved = await c.match(req);
+      return saved || Response.error()
+    }
+  })())
+});

@@ -1,0 +1,9 @@
+release/
+VALDRAEX.html
+node_modules/
+.pnpm-store/
+.next/
+.env*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
