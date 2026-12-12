@@ -2,6 +2,8 @@
 
 ## Delivered in this milestone
 
+- Reminders bell, custom IST times, repeat schedules, alert pause, quiet hours, delivery tests, and glass controls on Today. Browser coverage includes delayed ticks, duplicate suppression, quiet-hour suppression, system notifications, and portable in-app delivery.
+
 - Today, Calendar, Trading, Journal, Profile, Protocols, Fitness and Analytics.
 - Editable routine and task ordering, duplication and deletion. Date snapshots, weighted discipline, consistency and streaks.
 - Trading accounts, manual balance and equity history, premarket plans, execution journal, private screenshots and replay comparisons.
@@ -24,4 +26,3 @@
 - Closed-app web push, device-specific iPhone PWA verification, dashboard background and avatar uploads, and arbitrary locale time zone preferences remain open.
 - Fitness exercises and screenshot annotations use text fields. Screen changes have a platform view transition where supported. Shared-element expansion between screens, continuous parallax, detailed milestone motion and live broker connections remain open.
 - The signed-in workspace uses an account-scoped browser cache. First visit, new authentication and binary upload require connectivity. Existing device records are available in the device workspace.
-

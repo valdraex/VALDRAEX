@@ -18,7 +18,8 @@ The Next.js app defaults to the existing VALDRÆX Supabase project using its pub
 - Weekly and monthly scores include the current day's progress. The current day enters the streak when it reaches its threshold.
 - New York trading blocks display in India time and adjust for New York daylight saving. Calendar activity and quiet-hour inputs use India time.
 - Brokerage data is entered manually in USD. Financial performance and rule adherence are calculated separately.
-- Reminders appear while the workspace is open. System notifications require browser permission and a controlling service worker.
+- The Reminders bell next to the India-time clock opens custom timed alerts, daily and weekly recurrence, protocol alerts, quiet hours, and a test alert. In-app protocol reminders default to enabled for workspaces without an explicit selection.
+- Keep the workspace open for scheduled reminders. The standalone HTML shows in-app alerts. On the hosted or localhost version, select **Enable system alerts** and grant browser permission.
 
 ## Verification
 

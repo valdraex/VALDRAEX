@@ -27,6 +27,16 @@ function notice(s){
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.textContent = '', 6000)
 }
+function reminderBanner(title, time){
+  const alert = document.querySelector('#reminderBanner');
+  const item = document.createElement('div');
+  item.className = 'reminder-banner';
+  item.innerHTML = '<div class="reminder-symbol">'+icon('Bell')+'</div><div><small>'+esc(time)+' IST · Reminder</small><strong>'+esc(title)+'</strong></div>'+
+    '<button class="glass-button" type="button" aria-label="Dismiss reminder">×</button>';
+  item.querySelector('button').onclick = () => item.remove();
+  alert.prepend(item);
+  if (alert.children.length > 3)alert.lastElementChild.remove();
+}
 const list = type => Object.entries(db).filter(([k]) => k.startsWith(type+'~')).map(([, v]) => v);
 const days = () => Object.fromEntries(list('day').map(d => [d.key, d]));
 const prefs = () => db.prefs || {threshold: 80, first: today(), theme: 'Dark', active: '', reminders: []};
@@ -70,10 +80,13 @@ const paths = {
   Journal: 'M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5',
   Profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
   Fitness: 'M6 6v12m12-12v12M2 9v6m20-6v6M6 12h12',
+  Bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
+  Pen: 'M12 20h9M4 16l-1 5 5-1L20 8l-4-4zM14 6l4 4',
+  Arrow: 'M5 12h14m-6-6 6 6-6 6',
   Settings: 'M4 7h16M4 17h16M9 4v6m6 4v6',
   Collapse: 'M16 5l-7 7 7 7'
 };
-const icon = k => customElements.get('vx-icon') ? '<vx-icon data-name="'+k+'"></vx-icon>': '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+
+const icon = k => customElements.get('vx-icon') && !['Bell','Pen','Arrow'].includes(k) ? '<vx-icon data-name="'+k+'"></vx-icon>': '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+
   '"/></svg>';
 const button = (label, act, arg = '', cls = '') => '<button class="'+cls+'" data-act="'+act+'" data-arg="'+esc(arg)+'">'+label+'</button>';
 const card = (title, body, action = '') => '<section class="card"><header><h2>'+title+'</h2>'+action+'</header>'+body+'</section>';
@@ -125,7 +138,7 @@ function phase(){
 function home(){
   const d = db['day~'+today()], s = score(d), p = periods(), gs = d.groups.filter(g => applicable(d, g)), [done, total] = gs.reduce((a, g) => progress(g, d).map((n, i) => a[i]+n), [0, 0]), a = selected(), ts = journal().filter(t => a && t.account === a.id && t.date === today());
   const hero = '<section class="hero discipline-hero" data-phase="'+phase()+'" style="--crystal-progress:'+((s || 0)/100)+'"><div class="crystal-art" aria-hidden="true"></div>'+
-    '<div class="scorebox"><div class="label">Daily discipline</div><strong class="discipline-value" aria-live="polite">'+pct(s)+'</strong>'+
+    '<div class="scorebox"><div class="label"><span class="score-dot" aria-hidden="true"></span> Daily discipline</div><strong class="discipline-value" aria-live="polite">'+pct(s)+'</strong>'+
     '<progress aria-label="Daily discipline" max="100" value="'+(s || 0)+'"></progress>'+
     '<small>'+done+' / '+total+' tasks complete</small></div><div class="measures">'+
     metric('This week', pct(p.week))+
@@ -143,7 +156,7 @@ function home(){
     goals: card('Goals & milestones', goalList(), button('+ Goal', 'goal')),
     trading: card('Trading desk', a ? '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', cash(stats(ts).sum))+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.'), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
     consistency: card('Consistency', heat()+'<small>Last 56 days</small>'),
-    next: card('Up next','<div id="upNext">'+upcoming()+'</div>',button('Calendar','nav','Calendar')),
+    next: card('Up next','<div id="upNext">'+upcoming()+'</div>',button('Calendar','nav','Calendar', 'glass-button')),
     fitness: card('Fitness', fitnessSummary(), button('Open', 'nav', 'Fitness')),
     journal: card('Personal journal', d.note ? '<p>'+esc(d.note.slice(0, 140))+'</p>': empty('Capture a thought or start your daily reflection.'), button('Write', 'entry')),
   };
@@ -291,17 +304,18 @@ function upcoming(){
   const minutes = time => Number(time.slice(0,2))*60+Number(time.slice(3,5));
   const wait = minutes(next.time)-minutes(now);
   const relative = !wait ? 'Starts now' : wait < 60 ? 'In '+wait+' min' : 'In '+Math.floor(wait/60)+'h '+wait%60+'m';
-  return '<div class="spread"><strong>'+esc(next.title)+'</strong><small>'+esc(next.time)+' IST</small></div><small>'+relative+'</small>';
+  return '<div class="spread"><strong>'+esc(next.title)+'</strong><time class="time-chip">'+esc(next.time)+' IST</time></div><small>'+relative+'</small>';
 }
-function editActivity(key){
-  const a = db['activity~'+key] || {id:id(), date:day, time:'09:00'};
-  dialog(key ? 'Edit activity' : 'Add activity',
+function editActivity(key, forReminder = false){
+  const soon = new Date(Date.now()+15*60000);
+  const a = db['activity~'+key] || {id:id(), date:forReminder ? today(soon) : day, time:forReminder ? istTime(soon) : '09:00', repeat:forReminder ? 'Daily' : 'Once', remind:forReminder};
+  dialog(forReminder ? (key ? 'Edit timed reminder' : 'New timed reminder') : key ? 'Edit activity' : 'Add activity',
     field('title','Activity',a.title,'text','required maxlength="100"')+
     '<div class="fields">'+field('date','Start date',a.date,'date','required')+field('time','Time (IST)',a.time,'time','required')+
     sel('repeat','Repeats',['Once','Daily','Weekly'],a.repeat)+'</div>'+
-    '<label><input type="checkbox" name="remind" '+(a.remind ? 'checked' : '')+'> Remind me</label>'+
+    (forReminder ? '' : '<label><input type="checkbox" name="remind" '+(a.remind ? 'checked' : '')+'> Remind me</label>')+
     (key ? '<button type="button" data-remove-activity>Delete activity</button>' : ''), v => {
-    put('activity~'+a.id,{...a,...v,remind:Boolean(v.remind)});
+    put('activity~'+a.id,{...a,...v,remind:forReminder || Boolean(v.remind)});
   }, () => {
     const remove = modal.querySelector('[data-remove-activity]');
     if (remove)remove.onclick = () => {
@@ -404,10 +418,11 @@ function render(){
     navLabel(screen)+
     '</b></span><span><span class="dot"></span>'+ (
     cloud ? pending ? 'Syncing…' : 'Cloud workspace': 'Device workspace')+
-    '</span><div class="row"><time id="clock">'+
+    '</span><div class="row top-controls"><time id="clock">'+
     istTime(new Date())+
     ' IST</time>'+
-    button(icon('Settings')+'<span class="sr">Settings</span>', 'settings', '', 'mobileSettings')+
+    button(icon('Bell')+'<span class="reminder-label">Reminders</span><span class="sr">'+(prefs().alertsEnabled === false ? 'Reminders paused' : 'Reminders on')+'</span>', 'reminders', '', 'glass-button reminder-control '+(prefs().alertsEnabled === false ? '' : 'reminders-active'))+
+    button(icon('Settings')+'<span class="sr">Settings</span>', 'settings', '', 'mobileSettings glass-button')+
     '</div></div><div class="heading"><div><h1>'+(
     {
     Home: greeting+(prefs().name ? ', '+esc(prefs().name) : ''),
@@ -422,7 +437,7 @@ function render(){
     '</h1><p class="sub muted">'+
     sub[screen]+
     '</p></div>'+(
-    screen === 'Home' ? '<div class="actions">'+button('Journal entry', 'reflect')+button('+ Log trade', 'trade', '', 'primary')+'</div>': '')+
+    screen === 'Home' ? '<div class="actions today-actions">'+button(icon('Pen')+' Journal entry', 'reflect', '', 'glass-button')+button('Log trade '+icon('Arrow'), 'trade', '', 'primary glass-button')+'</div>': '')+
     '</div>'+(
     views[screen]())+
     '</main>';
@@ -903,27 +918,88 @@ function exportData(type){
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+function protocolReminders(){
+  const {alertsEnabled, reminders} = prefs();
+  return alertsEnabled === undefined && !reminders?.length ? tmpl().map(g => g.name) : (reminders || []);
+}
+function notificationMode(){
+  if (location.protocol === 'file:' || !('Notification' in window) || !isSecureContext)return 'unsupported';
+  return Notification.permission;
+}
+async function systemReminder(title, body, tag){
+  if (notificationMode() !== 'granted')return;
+  const registration = await navigator.serviceWorker?.getRegistration();
+  if (registration?.active && registration.showNotification){
+    await registration.showNotification(title,{body,tag,icon:'/os/icon-192.png'});
+  } else {
+    const notification = new Notification(title,{body,tag,icon:'/os/icon-192.png'});
+    notification.onclick = () => { window.focus(); notification.close() };
+  }
+}
+function remindersPanel(){
+  const p = prefs(), groups = tmpl(), selected = new Set(protocolReminders());
+  const activitiesWithAlerts = list('activity').filter(a => !a.deleted && a.remind && (a.repeat !== 'Once' || a.date >= today()))
+    .sort((a,b) => a.time.localeCompare(b.time));
+  const mode = notificationMode();
+  const status = {
+    unsupported:'In-app alerts while this page is open.',
+    denied:'System alerts are blocked in this browser. In-app alerts are available.',
+    default:'Allow system notifications to see alerts outside the app window.',
+    granted:'System notifications are allowed on this device.',
+  }[mode];
+  dialog('Reminders',
+    '<div class="alert-settings"><label class="alert-switch"><span><strong>Timed reminders</strong><small>Protocol and activity alerts · India time</small></span>'+
+    '<input name="enabled" type="checkbox" role="switch" '+(p.alertsEnabled !== false ? 'checked' : '')+'></label>'+
+    '<div class="alert-delivery"><p>'+status+'</p><div class="actions">'+
+    (mode === 'default' ? '<button type="button" class="glass-button" data-alert-permission>Enable system alerts</button>' : '')+
+    '<button type="button" class="glass-button" data-alert-test>Send test</button>'+
+    '</div></div><div class="alert-section"><div class="spread"><h3>Custom times</h3><button type="button" class="glass-button" data-alert-edit="">Add reminder</button></div>'+
+    (activitiesWithAlerts.map(a => '<button type="button" class="alert-entry" data-alert-edit="'+esc(a.id)+'"><span><b>'+esc(a.title)+'</b><small>'+esc(a.repeat)+' · '+esc(a.date)+'</small></span><time class="time-chip">'+esc(a.time)+'</time></button>').join('') ||
+      '<p class="muted">No custom times set.</p>')+
+    '</div><details class="alert-section"><summary>Protocol alerts and quiet hours</summary><div class="alert-checks">'+
+    groups.map((g,i) => '<label><input type="checkbox" name="rem'+i+'" '+(selected.has(g.name) ? 'checked' : '')+'>'+esc(g.name)+'</label>').join('')+
+    '</div><div class="fields">'+field('quietStart','Quiet hours start (IST)',p.quietStart,'time')+
+    field('quietEnd','Quiet hours end (IST)',p.quietEnd,'time')+'</div></details></div>', v => {
+    if (Boolean(v.quietStart) !== Boolean(v.quietEnd) || (v.quietStart && v.quietStart === v.quietEnd))
+      throw Error('Set two different times for quiet hours, or clear both.');
+    setPref({alertsEnabled:Boolean(v.enabled), reminders:groups.filter((_,i) => v['rem'+i]).map(g => g.name),
+      quietStart:v.quietStart, quietEnd:v.quietEnd});
+  }, () => {
+    modal.querySelectorAll('[data-alert-edit]').forEach(control => control.onclick = () => editActivity(control.dataset.alertEdit,true));
+    modal.querySelector('[data-alert-test]').onclick = () => {
+      modal.close();
+      reminderBanner('Test reminder',istTime(new Date()));
+      void systemReminder('VALDRÆX test reminder','Timed alerts are ready to use.','valdraex-test').catch(() => {});
+    };
+    const enable = modal.querySelector('[data-alert-permission]');
+    if (enable)enable.onclick = async () => {
+      try {
+        await Notification.requestPermission();
+        if (modal.open && enable.isConnected){
+          modal.querySelector('.alert-delivery p').textContent = notificationMode() === 'granted'
+            ? 'System notifications are allowed on this device.' : notificationMode() === 'denied'
+              ? 'System alerts are blocked in this browser. In-app alerts are available.' : 'System notification permission is still pending.';
+          if (notificationMode() !== 'default')enable.remove();
+        }
+      }catch{ if (enable.isConnected)modal.querySelector('.alert-delivery p').textContent = 'In-app alerts are available.' }
+    };
+  });
+}
 function settings(){
   const p = prefs();
   dialog('Workspace settings', sel('theme', 'Appearance', ['Dark', 'Light'], p.theme)+field('threshold', 'Successful day threshold (%)', p.threshold, 'number', 'min="1" max="100" required')+
     field('name', 'Display name', p.name, 'text', 'maxlength="54"')+
     sel('motion', 'Animation intensity', ['Full', 'Reduced'], p.motion)+
     field('fitnessGoal', 'Weekly workout goal', p.fitnessGoal, 'number', 'min="0" max="7"')+
-    '<div class="fields">'+field('quietStart', 'Quiet hours start (IST)', p.quietStart, 'time')+
-    field('quietEnd', 'Quiet hours end (IST)', p.quietEnd, 'time')+'</div>'+
     '<label>Active account<select name="active">'+
     accountOptions(p.active)+
-    '</select></label><div><h3>Reminders</h3><small>While this workspace is open. Times follow each protocol’s schedule.</small><div class="actions">'+
-    tmpl().map((g, i) => '<label><input type="checkbox" name="rem'+i+'" '+(p.reminders?.includes(g.name) ? 'checked': '')+'>'+esc(g.name)+'</label>').join('')+
-    '</div></div><div class="actions"><button type="button" data-export="JSON">Export JSON</button><button type="button" data-export="CSV">Trades CSV</button></div><div id="authArea"></div>', async v => {
-    const reminders = tmpl().filter((_, i) => v['rem'+i]).map(g => g.name);
-    if (reminders.length && 'Notification'in window && Notification.permission === 'default')await Notification.requestPermission();
+    '</select></label><div class="actions"><button type="button" class="glass-button" data-open-reminders>Reminders</button><button type="button" data-export="JSON">Export JSON</button><button type="button" data-export="CSV">Trades CSV</button></div><div id="authArea"></div>', async v => {
     if (opening)throw Error('Wait for the cloud workspace to open before editing preferences.');
-    setPref({theme:v.theme, active:v.active, threshold:+v.threshold, reminders, name:v.name, motion:v.motion,
-      fitnessGoal:v.fitnessGoal, quietStart:v.quietStart, quietEnd:v.quietEnd});
+    setPref({theme:v.theme, active:v.active, threshold:+v.threshold, name:v.name, motion:v.motion, fitnessGoal:v.fitnessGoal});
     const d = db['day~'+today()];
     persistDay({...d, threshold: +v.threshold})
   }, () => {
+    modal.querySelector('[data-open-reminders]').onclick = () => {if (!opening)remindersPanel()};
     modal.querySelectorAll('[data-export]').forEach(b => b.onclick = () => exportData(b.dataset.export));
     const area = modal.querySelector('#authArea');
     if (window.vxAuth && window.vxAuthMethod === 'email' && (!window.vxAuthenticated || window.vxAuthMode)){
@@ -1049,6 +1125,9 @@ root.addEventListener('click', e => {
       case 'settings':
         settings();
         break;
+      case 'reminders':
+        remindersPanel();
+        break;
       case 'collapse':
         setPref({slim: !prefs().slim});
         render();
@@ -1157,8 +1236,9 @@ root.addEventListener('input', e => {
     document.querySelector('#entryRows').innerHTML = entryRows();
   }
 });
-setInterval(() => {
-  const k = today();
+let previousCheck = Date.now()-60000;
+function checkClock(){
+  const date = new Date(), instant = date.getTime(), k = today(date);
   if (clockDay !== k && !opening){
     const old = clockDay;
     clockDay = k;
@@ -1166,38 +1246,52 @@ setInterval(() => {
     ensure();
     render()
   }
-  const now = istTime(new Date());
+  const now = istTime(date);
   const t = document.querySelector('#clock');
   if (t)t.textContent = now+' IST';
   const art = document.querySelector('.discipline-hero');
   if (art)art.dataset.phase = phase();
   const next = document.querySelector('#upNext');
   if (next)next.innerHTML = upcoming();
-  const d = db['day~'+k];
-  const {quietStart,quietEnd,reminders} = prefs();
-  const quiet = quietStart && quietEnd && (
-    quietStart < quietEnd ? quietStart <= now && now < quietEnd : now >= quietStart || now < quietEnd);
-  if (quiet)return;
-  const scheduled = [
-    ...(d?.groups || []).filter(g => applicable(d,g) && reminders?.includes(g.name)).map(g =>
-      ({id:'protocol.'+g.name, title:g.name, time:times(g,k)[0]})),
-    ...activities(k).filter(a => a.remind),
-  ];
-  for (const item of scheduled){
-    const key = 'valdraex.reminder.'+scope+'.'+item.id;
-    if (item.time === now && localStorage.getItem(key) !== k){
-      localStorage.setItem(key,k);
-      notice(item.title+' starts now.');
-      if (window.Notification?.permission === 'granted' && navigator.serviceWorker?.controller)
-        navigator.serviceWorker.ready.then(reg => reg.showNotification(item.title, {body: 'Your scheduled VALDRÆX activity starts now.', tag:key+k})).catch(report);
+  const earliest = Math.max(previousCheck, instant-180000);
+  previousCheck = instant;
+  if (opening || prefs().alertsEnabled === false)return;
+  const {quietStart,quietEnd} = prefs(), names = new Set(protocolReminders());
+  const isQuiet = time => quietStart && quietEnd && (quietStart < quietEnd
+    ? quietStart <= time && time < quietEnd : time >= quietStart || time < quietEnd);
+  if (isQuiet(now))return;
+  const startDay = today(new Date(earliest));
+  for (const key of startDay !== k ? [startDay,k] : [k]){
+    const d = db['day~'+key];
+    const scheduled = [
+      ...(d?.groups || []).filter(g => applicable(d,g) && names.has(g.name)).map(g =>
+        ({id:'protocol.'+g.name,title:g.name,time:times(g,key)[0]})),
+      ...activities(key).filter(a => a.remind),
+    ];
+    for (const item of scheduled){
+      const scheduledAt = Date.parse(key+'T'+item.time+':00+05:30');
+      if (scheduledAt < earliest || scheduledAt > instant || !Number.isFinite(scheduledAt) || isQuiet(item.time))continue;
+      const owner = scope, storageKey = 'valdraex.reminder.'+owner+'.'+item.id;
+      const deliver = () => {
+        if (scope !== owner || prefs().alertsEnabled === false || localStorage.getItem(storageKey) === key)return;
+        localStorage.setItem(storageKey,key);
+        reminderBanner(item.title,item.time);
+        void systemReminder(item.title,'Scheduled VALDRÆX reminder.',storageKey+key).catch(() => {});
+      };
+      if (navigator.locks)void navigator.locks.request(storageKey,deliver).catch(deliver);
+      else deliver();
     }
   }
-}, 15000);
+}
+setInterval(checkClock,15000);
+document.addEventListener('visibilitychange',() => {if (!document.hidden)checkClock()});
 window.vxSwitch = (uid, adapter, records, readOnly = false) => {
   if (modal.open)modal.close();
   cloud = adapter;
   opening = readOnly;
   scope = uid || 'device';
+  previousCheck = Date.now()-60000;
+  document.querySelector('#reminderBanner').replaceChildren();
   journalQuery = '';
   journalDate = '';
   load();

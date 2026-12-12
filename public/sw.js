@@ -1,10 +1,19 @@
-const cacheName = 'valdraex-app-v3';
+const cacheName = 'valdraex-app-v4';
 const shell = ['index.html', 'style.css', 'ui.mjs', 'core.mjs', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'discipline-crystal.webp'].map(x => '/os/'+x);
 self.addEventListener('install', e => e.waitUntil(caches.open(cacheName).then(c => c.addAll(shell))));
 self.addEventListener('activate', e => e.waitUntil((async() => {
   for (const key of await caches.keys())if (key.startsWith('valdraex-app-') && key !== cacheName)await caches.delete(key);
   await self.clients.claim();
 })()));
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil((async() => {
+    const windows = await self.clients.matchAll({type:'window', includeUncontrolled:true});
+    const workspace = windows.find(client => ['/', '/os/', '/os/index.html'].includes(new URL(client.url).pathname));
+    if (workspace)await workspace.focus();
+    else await self.clients.openWindow('/');
+  })());
+});
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin)return;

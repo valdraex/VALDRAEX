@@ -18,5 +18,5 @@ export default function Workspace(){
    else window.addEventListener('vx-ready',start,{once:true});
    return ()=>{mounted=false;window.removeEventListener('vx-ready',start);stop?.()};
  },[]);
- return <><div id="root"><section aria-label="Opening workspace" aria-busy="true" className="mx-auto max-w-5xl space-y-5 p-8"><Skeleton className="h-10 w-56"/><Skeleton className="h-40 w-full"/><Skeleton className="h-64 w-full"/></section></div><dialog id="modal"/><div id="toast" role="status"/><Script src="/os/ui.mjs" type="module" strategy="afterInteractive"/></>
+ return <><div id="root"><section aria-label="Opening workspace" aria-busy="true" className="mx-auto max-w-5xl space-y-5 p-8"><Skeleton className="h-10 w-56"/><Skeleton className="h-40 w-full"/><Skeleton className="h-64 w-full"/></section></div><dialog id="modal"/><div id="toast" role="status"/><div id="reminderBanner" role="status"/><Script src="/os/ui.mjs" type="module" strategy="afterInteractive"/></>
 }

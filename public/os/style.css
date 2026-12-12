@@ -811,3 +811,173 @@ main {max-width:1560px}
   ::view-transition-old(root),::view-transition-new(root) {animation-duration:.18s}
 }
 
+:root {
+  --glass-face:color-mix(in srgb,var(--panel) 80%,transparent);
+  --glass-edge:color-mix(in srgb,var(--fg) 17%,transparent);
+  --glass-glint:#fff2;
+}
+body.light {--glass-face:#fffc;--glass-glint:#fffc}
+.glass-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:40px;
+  padding:8px 13px;
+  border-radius:999px;
+  border-color:var(--glass-edge);
+  background:linear-gradient(165deg,var(--glass-glint),transparent 65%),var(--glass-face);
+  box-shadow:inset 0 1px 0 var(--glass-glint),0 3px 10px #0002;
+  backdrop-filter:blur(12px) saturate(135%);
+  white-space:nowrap;
+}
+.glass-button .ico {width:16px;height:16px}
+.glass-button:hover {background-color:color-mix(in srgb,var(--panel),var(--gold) 12%)}
+.glass-button.primary {
+  background:linear-gradient(152deg,#fff0cc,#d8b578 74%,#c49b60);
+  border-color:#f7deb9;
+  color:#231a10;
+  box-shadow:inset 0 1px 0 #fffee4,0 6px 18px #9a6c293a;
+}
+.glass-button.primary:hover {background:linear-gradient(152deg,#fff4dc,#e4c593 75%,#c9a770)}
+.top-controls {gap:8px}
+#clock {font-variant-numeric:tabular-nums;white-space:nowrap;margin-right:4px}
+.top .mobileSettings {display:none}
+.reminders-active .ico {color:var(--gold)}
+.reminders-active::after {
+  content:"";
+  width:5px;
+  height:5px;
+  border-radius:100%;
+  background:var(--green);
+  box-shadow:0 0 6px color-mix(in srgb,var(--green) 60%,transparent);
+}
+nav button.active {
+  border-color:color-mix(in srgb,var(--gold) 25%,transparent);
+  background:linear-gradient(155deg,var(--glass-glint),transparent 75%),color-mix(in srgb,var(--gold) 8%,var(--panel));
+  box-shadow:inset 0 1px 0 var(--glass-glint),0 4px 12px #0002;
+}
+.discipline-hero {
+  min-height:304px;
+  border-color:#d3bfa431;
+  box-shadow:inset 0 1px 0 #fff1,0 14px 42px #0003;
+}
+.discipline-hero::before {
+  background:
+    radial-gradient(ellipse at 50% 100%,color-mix(in srgb,var(--hero-light) 24%,transparent),transparent 55%),
+    radial-gradient(ellipse at 49% 53%,color-mix(in srgb,var(--hero-light) 25%,transparent),transparent 76%);
+}
+.score-dot {
+  display:inline-block;
+  width:6px;
+  height:6px;
+  margin:0 3px 2px 0;
+  border-radius:50%;
+  background:#e5c696;
+  box-shadow:0 0 10px #ebc58980;
+}
+.discipline-hero .measures {
+  margin:18px;
+  width:min(calc(100% - 36px),290px);
+  border:1px solid #eee0ce26;
+  border-radius:18px;
+  background:linear-gradient(150deg,#e5d5b11a,transparent 80%),#17161ab3;
+  box-shadow:inset 0 1px 0 #fff1,0 12px 25px #0003;
+}
+.time-chip {
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+  padding:4px 8px;
+  border-radius:999px;
+  color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 10%,var(--field));
+  white-space:nowrap;
+}
+dialog {border-color:var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-glint),0 24px 80px #0006}
+dialog::backdrop {backdrop-filter:blur(4px)}
+.alert-settings {display:grid;gap:14px}
+.alert-switch,.alert-entry {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.alert-switch,.alert-delivery,.alert-section {
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:13px;
+}
+.alert-switch {background:var(--glass-face);cursor:pointer}
+.alert-switch small,.alert-entry small {display:block;margin-top:3px}
+.alert-switch input {
+  appearance:none;
+  display:inline-block;
+  width:44px;
+  height:26px;
+  border:1px solid var(--glass-edge);
+  border-radius:999px;
+  padding:0;
+  flex:none;
+  background:var(--field);
+  cursor:pointer;
+}
+.alert-switch input::before {
+  content:"";
+  display:block;
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  margin:3px;
+  background:var(--fg);
+  box-shadow:0 2px 5px #0004;
+}
+.alert-switch input:checked {background:var(--gold)}
+.alert-switch input:checked::before {transform:translateX(18px);background:#fff7e4}
+.alert-entry {width:100%;text-align:left;margin-top:8px}
+.alert-delivery p,.alert-section p {margin-bottom:8px}
+.alert-checks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0}
+.alert-checks label {display:flex;align-items:center;gap:5px}
+.alert-checks input {width:auto}
+#reminderBanner {
+  position:fixed;
+  z-index:8;
+  inset:auto 22px 24px auto;
+  display:grid;
+  gap:8px;
+  width:min(355px,calc(100% - 44px));
+  pointer-events:none;
+}
+.reminder-banner {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  padding:9px;
+  border:1px solid var(--glass-edge);
+  border-radius:19px;
+  background:var(--glass-face);
+  backdrop-filter:blur(20px) saturate(125%);
+  box-shadow:inset 0 1px 0 var(--glass-glint),0 12px 35px #0005;
+  pointer-events:auto;
+}
+.reminder-banner strong {display:block;overflow-wrap:anywhere}
+.reminder-symbol {
+  display:grid;
+  place-items:center;
+  border-radius:13px;
+  width:38px;
+  height:38px;
+  color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 12%,var(--panel));
+}
+.reminder-banner button {min-width:36px;min-height:36px;padding:4px}
+@media(max-width:740px) {
+  .top .mobileSettings,.reminder-control {display:inline-flex;min-height:39px;min-width:39px;padding:6px 9px}
+  .reminder-label {display:none}
+  .top {padding-bottom:11px}
+  .today-actions {gap:8px}
+  .discipline-hero {min-height:0;border-radius:23px}
+  .discipline-hero .measures {margin:0 10px 10px;width:calc(100% - 20px);border-radius:15px;padding:11px 10px}
+  #reminderBanner {inset:auto 12px calc(79px + env(safe-area-inset-bottom)) 12px;width:auto}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .reminder-banner {animation:sheet-in .24s cubic-bezier(.16,1,.3,1)}
+  .alert-switch input::before {transition:transform .24s cubic-bezier(.2,1.5,.4,1)}
+  .glass-button:active,nav button:active {scale:.94}
+}
+
