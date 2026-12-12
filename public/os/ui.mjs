@@ -1,9 +1,9 @@
 import {symbols} from './icons.mjs';
-import {template, newDay, today, offset, weekday, score, applicable, history, streak, nyTime, istTime, stats, net, risk} from './core.mjs';
+import {adjusted,clockNow,setClock,timedDay,windowFor,evaluateDay,evaluateGroup,recordTask,ranks,distances,voyage,template, newDay, today, offset, weekday, score, applicable, history, streak, nyTime, istTime, stats, net, risk} from './core.mjs';
 const root = document.querySelector('#root'), modal = document.querySelector('#modal');
 let scope = 'device', db = {}, day = today(), screen = 'Home', section = 'Trades', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
 const id = () => crypto.randomUUID(), esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-const pct = v => v == null ? '—': Math.round(v)+'%', num = v => v == null ? '—': Number.isFinite(v) ? Number(v.toFixed(2)).toLocaleString('en-US'): '∞', cash = v => v == null ? '—': new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(v);
+const pct = v => v == null ? '—': Math.round(v)+'%', num = v => v == null ? '—': Number.isFinite(+v) ? Number((+v).toFixed(2)).toLocaleString('en-US'): '∞', cash = v => v == null ? '—': new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(v);
 const prefix = () => 'valdraex.v1.'+scope+'.';
 function load(){
   db = {};
@@ -15,13 +15,14 @@ function put(key, val){
   db[key] = val;
   if (cloud){
     pending++;
-    cloud.save(key, val, previous).catch (report).finally(() => {pending--;const status=document.querySelector('.top .dot')?.parentElement;if(status&&cloud&&!pending)status.innerHTML='<span class="dot"></span>Cloud workspace'})
+    cloud.save(key,val,previous).then(()=>{syncIssue=false}).catch(e=>{syncIssue=true;report(e)}).finally(() => {pending--;const status=document.querySelector('.top .dot')?.parentElement;if(status&&cloud&&!pending)status.innerHTML='<span class="dot"></span>'+(syncIssue?'Sync paused':'Cloud workspace')})
   }
 }
 function report(e){
   notice(e.message || String(e))
 }
-let toastTimer;
+let syncIssue=false;
+let toastTimer,sortTrades='Newest';
 function notice(s){
   const el = document.querySelector('#toast');
   el.textContent = s;
@@ -39,29 +40,32 @@ function reminderBanner(title, time){
   if (alert.children.length > 3)alert.lastElementChild.remove();
 }
 const list = type => Object.entries(db).filter(([k]) => k.startsWith(type+'~')).map(([, v]) => v);
-const days = () => Object.fromEntries(list('day').map(d => [d.key, d]));
+const rawDays=()=>Object.fromEntries(list('day').map(d=>[d.key,d]));
+const corrections=k=>list('correction').filter(c=>c.date===k&&c.value!=='Original');
+const daily=k=>adjusted(db['day~'+k],corrections(k));
+const days=()=>{
+  const edits=Object.groupBy(list('correction').filter(c=>c.value!=='Original'),c=>c.date);
+  return Object.fromEntries(list('day').map(d=>[d.key,adjusted(d,edits[d.key]||[])]));
+};
 const prefs = () => db.prefs || {threshold: 80, first: today(), theme: 'Dark', active: '', reminders: []};
 function tmpl(){
   if (db.template)return db.template;
-  const snapshot = db['day~'+today()]?.groups;
-  const legacyStudy = snapshot?.find(group => group.name === 'Study & afternoon');
-  const defaults = template();
-  if (!legacyStudy)return defaults;
-  defaults.splice(1,2,legacyStudy);
-  return defaults.map(group => snapshot.find(saved => saved.name === group.name) || group);
+  return template();
 }
 function ensure(){
   if (!db.prefs)put('prefs', prefs());
   const last = list('day').map(d => d.key).filter(k => k <= today()).sort().at(-1);
   for (let k = last ? offset(last, 1): today();k <= today();k = offset(k, 1)){
-    const d = newDay(k, tmpl(), prefs().threshold);
-    if (db['schedule~'+k]?.kind === 'Rest')d.kind = 'Rest';
+    if(cloud?.recordTask){cloud.refresh();return}
+    const d = timedDay(k, tmpl(), prefs().threshold,{daily:prefs().scoring!=='Timed credit',kind:db['schedule~'+k]?.kind,weighted:prefs().weighting==='Weighted',late:Number(prefs().lateCredit??75)});
+    d.kind=db['schedule~'+k]?.kind || 'Scheduled';
+    // Scheduled rest and market holidays are part of the date snapshot.
     if (!d.groups.length)d.kind = 'Rest';
     put('day~'+k, d)
   }
 }
-const rec = () => db['day~'+day], persistDay = d => {
-  if (d.key !== today())throw Error('This day has closed. Open today’s record to continue.');
+const rec = () => daily(day), persistDay = d => {
+  if (d.key > today())throw Error('This day has not started.');
   put('day~'+d.key, d)
 };
 function init(){
@@ -69,9 +73,9 @@ function init(){
   ensure();
   render()
 }
-const navs = ['Home', 'Calendar', 'Trading', 'Journal', 'Profile'];
-const extraNavs = ['Protocols', 'Fitness', 'Analytics'];
-const navLabel = n => n === 'Home' ? 'Today' : n;
+const navs = ['Home','Protocols','Trading','Calendar','Profile'];
+const extraNavs = ['Analytics','Journal','Fitness','Voyage'];
+const navLabel = n => ({Home:'Dashboard',Profile:'Growth',Trading:'Trading journal',Voyage:'Voyage map'})[n] || n;
 const icon = key => symbols[key];
 const button = (label, act, arg = '', cls = '') => '<button class="'+cls+'" data-act="'+act+'" data-arg="'+esc(arg)+'">'+label+'</button>';
 const card = (title, body, action = '') => '<section class="card"><header><h2>'+title+'</h2>'+action+'</header>'+body+'</section>';
@@ -80,29 +84,30 @@ const line = (label, val) => '<div class="metricline line"><span>'+label+'</span
 const empty = s => '<p class="empty">'+s+'</p>';
 const tabs = (values, active, act) => '<div class="tabs">'+values.map(v => button(v, act, v, v === active ? 'active': '')).join('')+'</div>';
 const dateTitle = k => new Date(k+'T12:00Z').toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
-const journal = () => list('trade'), accounts = () => list('account'), selected = () => accounts().find(a => a.id === prefs().active) || accounts()[0];
-const times = (g, k) => (g.zone || (g.name === 'Trading' ? 'New York' : 'IST')) === 'New York'
-  ? [istTime(nyTime(k, g.start)), istTime(nyTime(k, g.end))] : [g.start, g.end];
+const journal = () => list('trade').filter(t=>!t.deleted), accounts = () => list('account'), selected = () => accounts().find(a => a.id === prefs().active) || accounts()[0];
+const times=(g,k)=>{const {start,end}=windowFor(g,k);return [istTime(new Date(start)),istTime(new Date(end))]};
 const average = rows => rows.length ? rows.reduce((s, r) => s+r.v, 0)/rows.length: null;
 function periods(){
-  const k = today(), rows = history(days(), prefs().first, offset(k, -1)), currentDays = history(days(), prefs().first, k);
+  const k = today(), currentDays=history(days(),prefs().first,k),rows=currentDays.filter(r=>r.k<k);
   return {
     rows,
     week: average(currentDays.filter(r => r.k >= offset(k, -((weekday(k)+6)%7)))),
     month: average(currentDays.filter(r => r.k.startsWith(k.slice(0, 7)))),
-    ...streak(score(db['day~'+k]) >= db['day~'+k].threshold ? [...rows, {pass: true}]: rows)
+    ...streak((!db['day~'+k].rules || evaluateDay(db['day~'+k]).groups.every(g=>g.closed||g.done===g.count)) && score(db['day~'+k]) >= db['day~'+k].threshold ? [...rows, {pass: true}]: rows)
   }
 }
 function progress(g, d){
   return g.tasks.filter(t => d.states[t.id] !== 'N/A').reduce((a, t) => [a[0]+Number(d.states[t.id] === 'Done'), a[1]+1], [0, 0])
 }
 function heat(){
+  const records=days();
   return '<div class="heat">'+
     Array.from({length: 56}, (_, i) => {
-    const k = offset(today(), i-55), d = db['day~'+k], s = score(d);
-    return '<span title="'+k+' · '+(d ? pct(s): 'No record')+'" class="cell '+(k === today() ? 'today ': '')+(
+    const k = offset(today(), i-55), d = records[k], s = score(d);
+    const label=k+' · '+(d?.kind==='Rest'?'Rest':d?pct(s):'No record');
+    return '<button data-act="openDate" data-arg="'+k+'" aria-label="'+label+'" title="'+label+'" class="cell '+(k === today() ? 'today ': '')+(
       d && s !== null ? s >= d.threshold ? 'done': s>0 ? 'partial': '': k >= prefs().first && k<today() && !d ? 'miss': '')+
-      '"></span>'
+      '"></button>'
   }).join('')+
     '</div>'
 }
@@ -114,26 +119,26 @@ function moduleOrder(){
   return [...new Set([...(prefs().homeOrder || []), ...Object.keys(homeModules)])].filter(key => key in homeModules);
 }
 function phase(){
-  const hour = Number(istTime(new Date()).slice(0, 2));
+  const hour = Number(istTime(new Date(clockNow())).slice(0, 2));
   if (hour >= 6 && hour < 12)return 'morning';
   if (hour >= 12 && hour < 17)return 'afternoon';
   if (hour >= 17 && hour < 21)return 'evening';
   return 'night';
 }
-const scenes = {auto:'Time of day', alpenglow:'Alpenglow', waikato:'Waikato', chamonix:'Chamonix', ridges:'Twilight', stars:'Starlight'};
+const scenes = {voyage:'Grand voyage',auto:'Time of day', alpenglow:'Alpenglow', waikato:'Waikato', chamonix:'Chamonix', ridges:'Twilight', stars:'Starlight'};
 function updateScene(){
   const current = phase();
-  const choice = prefs().scene || 'auto';
+  const choice = prefs().scene || 'voyage';
   const scene = choice === 'auto'
     ? {morning:'waikato', afternoon:'chamonix', evening:'alpenglow', night:'stars'}[current] : choice;
   if (document.body.dataset.scene !== scene)document.body.dataset.scene = scene;
   const hello = document.querySelector('#greeting');
-  const greeting = 'Good '+(current === 'night' ? 'evening' : current)+(prefs().name ? ', '+prefs().name : '');
+  const greeting = 'Good '+(current === 'night' ? 'evening' : current)+', '+(prefs().name||'Captain');
   if (hello && hello.textContent !== greeting)hello.textContent = greeting;
 }
 function chooseScene(){
   dialog('Choose a landscape', '<div class="scene-grid">'+Object.entries(scenes).map(([key,name]) =>
-    '<button type="button" data-scene="'+key+'" aria-pressed="'+((prefs().scene || 'auto') === key)+'">'+
+    '<button type="button" data-scene="'+key+'" aria-pressed="'+((prefs().scene || 'voyage') === key)+'">'+
     (key === 'auto' ? icon('Sunset') : '')+name+icon('Check')+'</button>').join('')+'</div>'+
     '<small>Time of day changes the landscape automatically using India time.</small>', null, () => {
       modal.querySelector('.scene-grid').onclick = e => {
@@ -145,59 +150,60 @@ function chooseScene(){
       };
     });
 }
-const protocolIcons = new Map(Object.entries({Morning:'Sunrise','Study & growth':'GraduationCap',
+const protocolIcons = new Map(Object.entries({Morning:'Sunrise','Study & Work':'GraduationCap','Evening Reset':'Sunset','Night Reading':'Moon','Study & growth':'GraduationCap',
   Afternoon:'Sun','Pre-market':'Target',Trading:'ChartCandlestick','Post-market':'BookOpen',Night:'Moon'}));
 const protocolIcon = name => protocolIcons.get(name) || 'Protocols';
 function home(){
   const d = db['day~'+today()], s = score(d), p = periods(), gs = d.groups.filter(g => applicable(d, g)), [done, total] = gs.reduce((a, g) => progress(g, d).map((n, i) => a[i]+n), [0, 0]), a = selected(), ts = journal().filter(t => a && t.account === a.id && t.date === today());
-  const hero = '<section class="hero discipline-hero" style="--crystal-progress:'+((s || 0)/100)+'"><div class="crystal-art" aria-hidden="true"></div>'+
-    '<div class="scorebox"><div class="label">Daily discipline</div><strong class="discipline-value" aria-live="polite">'+pct(s)+'</strong>'+
-    '<progress aria-label="Daily discipline" max="100" value="'+(s || 0)+'"></progress>'+
-    '<small>'+(d.kind === 'Rest' ? 'Rest day' : done+' of '+total+' tasks complete')+'</small></div><div class="measures">'+
+  const result=evaluateDay(d), route=voyage(rawDays(),journal());
+  const hero = '<section class="hero discipline-hero">'+
+    '<button class="scorebox" data-act="formula"><span class="dial '+tone(s)+'" style="--arc:'+((s||0)*3.6)+'deg"><b>'+pct(s)+'</b></span><span><strong>Daily discipline</strong><small>'+done+' / '+total+' complete</small><small>'+(d.kind==='Rest'?'Rest day':result.final?'Final score':'Provisional')+'</small></span></button><div class="measures">'+
     metric('This week', pct(p.week), 'CalendarCheck')+
     metric('This month', pct(p.month), 'CalendarRange')+
     metric('Current streak', p.current+'d', 'Flame')+
     metric('Best streak', p.best+'d', 'Trophy')+
     '</div></section>';
-  const schedule = gs.map(g => {
+  const order=g=>{const x=evaluateGroup(d,g);return x.done===x.count?3:x.closed?2:x.active?0:1};
+  const schedule = gs.slice().sort((a,b)=>order(a)-order(b)).map(g => {
     const [n, t] = progress(g, d);
-    const glyph = protocolIcon(g.name);
+    const glyph = protocolIcon(g.name), info=evaluateGroup(d,g);
     return button('<span class="tile '+glyph+'">'+icon(glyph)+'</span><span><strong>'+esc(g.name)+'</strong><small>'+
-      esc(times(g, d.key).join(' – '))+'</small></span><span class="bar"><i style="width:'+(t ? n/t*100: 0)+'%"></i></span>'+
+      esc(times(g, d.key).join(' – '))+'</small></span>'+statusLabel(info,true)+
       '<small>'+n+' / '+t+'</small>'+icon('ChevronRight'), 'group', g.name, 'protocol')
   }).join('');
   const jump = (dest,label='Open') => button(label+icon('ChevronRight'),'nav',dest,'jump');
   const modules = {
     protocols: card('Today’s protocols', schedule || empty('Rest day'), jump('Protocols','View all')),
     goals: card(icon('Target')+'Goals & milestones', goalList(), button(icon('Plus')+' Goal', 'goal')),
-    trading: card(icon('Trading')+'Trading desk', a ? '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', cash(stats(ts).sum))+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.'), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
+    trading: card(icon('Trading')+'Trading desk', line('4H bias',esc(db['premarket~'+today()]?.bias||'Not recorded'))+(a ? line('Account',esc(a.status||'Active'))+line('Daily limit',cash(a.size*a.daily/100))+ '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', stats(ts).count?cash(stats(ts).sum):'—')+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.')), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
     consistency: card(icon('Analytics')+'Consistency', heat()+'<div class="heat-key"><small>Last 56 days</small><small><i class="partial"></i>Partial <i class="done"></i>Target met</small></div>',jump('Analytics','Details')),
-    next: card(icon('Clock3')+'Up next','<div id="upNext" data-minute="'+istTime(new Date())+'">'+upcoming()+'</div>',jump('Calendar','Calendar')),
+    next: card(icon('Clock3')+'Up next','<div id="upNext" data-minute="'+istTime(new Date(clockNow()))+'">'+upcoming()+'</div>',jump('Calendar','Calendar')),
     fitness: card(icon('Fitness')+'Fitness', fitnessSummary(), jump('Fitness')),
     journal: card(icon('Journal')+'Personal journal', d.note ? '<p>'+esc(d.note.slice(0, 140))+'</p>': empty('Capture a thought or start your daily reflection.'), button(icon('Pen')+' Write', 'entry')),
   };
   const ordered = moduleOrder().filter(k => !prefs().hiddenModules?.includes(k));
-  return hero+'<div class="home-modules">'+ordered.map(k => '<div data-module="'+k+'">'+modules[k]+'</div>').join('')+'</div>'
+  return hero+(prefs().progression==='Off'?'':routeStrip(route))+'<div class="home-modules">'+ordered.map(k => '<div data-module="'+k+'">'+modules[k]+'</div>').join('')+'</div>'
 }
 function protocol(){
   const d = rec();
   if (!d)return empty('No saved protocol snapshot for this date.');
-  const locked = day !== today();
-  return '<div class="spread"><b>'+esc(d.kind)+'</b><div class="actions">'+(!locked ? button('Routine editor', 'template'): '')+(!locked ? button('Day type', 'kind'): '')+'</div></div>'+
-    d.groups.filter(g => applicable(d, g)).map(g => {
-    const [n, t] = progress(g, d);
-    return '<details '+(expanded === g.name ? 'open': '')+'><summary>'+esc(g.name)+' <small>'+times(g, day).join('–')+' IST · '+n+'/'+t+'</small></summary>'+
-      g.tasks.map(t => {
-      const v = d.states[t.id] || 'Incomplete';
-      return '<div class="task">'+(locked ? '<b>'+esc(v)+'</b>': button((v === 'Done' ? icon('Check'): '')+'<span class="sr">'+(v === 'Done' ? 'Undo ' : 'Complete ')+esc(t.name)+'</span>', 'check', t.id, 'check '+(v === 'Done' ? 'checked': '')))+'<span>'+esc(t.name)+(
-        t.priority === 'High' ? ' <small class="gold">High priority</small>': '')+
-        '</span>'+(
-        locked ? '': '<select aria-label="Status for '+esc(t.name)+'" data-state="'+esc(t.id)+'">'+opts(['Incomplete', 'Done', 'Missed', 'N/A'], v)+'</select>')+
-        '</div>'
+  const dated=day!==today();
+  return '<div class="spread"><b>'+esc(d.kind)+'</b><div class="actions">'+(!dated?button('Routine editor','template')+button('Schedule','nav','Calendar'):'')+(dated?button('Correct record','correct'):'')+button('Scoring','formula')+'</div></div>'+
+    (d.corrected?card('Manual corrections',line('Original score',pct(score(db['day~'+day])))+line('Adjusted score',pct(score(d)))+corrections(day).map(c=>line(esc(c.name)+' · '+esc(c.value),esc(c.reason))).join('')):'')+
+    d.groups.filter(g=>applicable(d,g)).map(g=>{
+      const info=evaluateGroup(d,g), locked=!info.active||!d.rules;
+      return '<details class="quest" '+(expanded===g.name?'open':'')+'><summary><span>'+icon(protocolIcon(g.name))+esc(g.name)+'</span>'+statusLabel(info)+'<small>'+times(g,day).join(' – ')+' IST · '+info.done+'/'+info.count+'</small></summary>'+
+        '<div class="quest-detail"><small>'+ (info.closed?'Chapter closed · ':'')+info.missed+' missed · '+info.late+' late · '+pct(info.total?100*info.earned/info.total:null)+' earned</small>'+
+        info.tasks.map(t=>{
+          const v=d.states[t.id]||'Incomplete',done=v==='Done',disabled=locked||done||v==='N/A';
+          const status=t.state==='missed' && v!=='Skipped'?'Missed':v;
+          const stamp=t.at?istTime(new Date(t.at))+' IST · '+(t.state==='late'?'Late ':'On time ')+t.credit+'%':status;
+          return '<div class="task '+t.state+'">'+(disabled?icon(done?'CircleCheck':info.closed?'LockKeyhole':'Clock3'):button('<span class="sr">Complete '+esc(t.name)+'</span>','check',t.id,'check'))+
+            '<span>'+esc(t.name)+(t.priority==='High'?' <small class="gold">High priority</small>':'')+'</span>'+
+            (disabled?'<small>'+esc(stamp)+'</small>':'<select aria-label="Status for '+esc(t.name)+'" data-state="'+esc(t.id)+'">'+opts(['Incomplete','Done','Skipped','Missed'],v)+'</select>')+'</div>'
+        }).join('')+'</div></details>'
     }).join('')+
-      '</details>'
-  }).join('')+
-    card('Daily reflection', esc(d.note) || empty('No reflection recorded.'), !locked ? button('Write entry', 'reflect'): '')
+    card('Daily reflection',esc(d.note)||empty('No reflection recorded.'),button('Write entry','reflect',day))
 }
 const opts = (arr, v) => arr.map(s => '<option '+(String(s) === String(v) ? 'selected': '')+' value="'+esc(s)+'">'+esc(s)+'</option>').join('');
 const adherence = ts => {
@@ -205,8 +211,8 @@ const adherence = ts => {
   return rated.length ? 100*rated.filter(t => t.rules === 'Followed').length/rated.length: null
 };
 function goalList(){
-  return list('goal').sort((a, b) => a.deadline.localeCompare(b.deadline)).map(g => '<div class="spread line"><div><b>'+esc(g.name)+'</b><br><small>'+esc(g.category)+' · '+esc(g.deadline)+' · '+num(g.progress)+' / '+num(g.target)+'</small></div>'+
-    button('Update', 'goal', g.id)+
+  return list('goal').filter(g=>g.status!=='Archived').sort((a, b) => a.deadline.localeCompare(b.deadline)).map(g => '<div class="spread line"><div><b>'+esc(g.name)+'</b><br><small>'+esc(g.category)+' · '+esc(g.deadline)+' · '+num(g.progress)+' / '+num(g.target)+'</small></div>'+
+    button(+g.progress>=+g.target?'Completed':'Update', 'goal', g.id)+
     '</div>').join('') || empty('Set a milestone with a target and deadline.')
 }
 function trading(){
@@ -219,9 +225,10 @@ function trading(){
     accountMetrics(a)).join('') || empty('Create your first account.'), button('+ Account', 'account')): section === 'Execution review' ? card('Actual vs backtested', list('pair').map(p => pairView(p)).join('') || empty('Pair a live trade with a rule-based replay, or record a missed setup.'), button('+ Review', 'pair')): card('Trade journal', '<div class="fields"><label>Search<input id="query" value="'+esc(query)+
     '" placeholder="Instrument, setup or lesson"></label><label>Account<select id="accountFilter"><option value="">All accounts</option>'+
     accountOptions(accountFilter)+
-    '</select></label></div><div id="tradeRows">'+
+    '</select></label><label>Sort<select id="tradeSort">'+opts(['Newest','Oldest','Net P&L'],sortTrades)+'</select></label></div><div id="tradeRows">'+
     tradeRows()+
     '</div>', button('+ Trade', 'trade'))+
+    (list('trade').some(t=>t.deleted)?'<details><summary>Removed trades</summary>'+list('trade').filter(t=>t.deleted).map(t=>line(esc(t.date+' · '+t.instrument),button('Restore','restoreTrade',t.id))).join('')+'</details>':'')+
     '<div class="actions sub">'+
     button('Record no-trade day', 'noTrade')+(
     db['day~'+today()].noTrade ? '<small>Recorded for today</small>': '')+
@@ -234,8 +241,11 @@ function accountMetrics(a){
     line('Observed balance', a.balance !== '' && a.balance != null ? cash(+a.balance): '—')+
     line('Net P&L', s.count ? cash(s.sum) : '—')+
     line('Closed P&L drawdown', s.count ? cash(s.dd) : '—')+
-    line('Daily budget left', cash(risk(a, journal(), today()).left))+
+    line('Daily loss limit',cash(a.size*a.loss/100))+line('Daily budget left', cash(risk(a, journal(), today()).left))+
     line('Payouts recorded', a.payouts !== '' && a.payouts != null ? cash(+a.payouts) : '—')+
+    line('Drawdown buffer · estimate', a.equity!=null&&a.equity!==''?cash(+a.equity-drawdownFloor(a)):'—')+
+    line('Status · target',esc(a.status||'Active')+' · '+(a.target?esc(a.target)+'%':'—'))+
+    (a.payoutsLog?.length?'<details><summary>Payout history</summary>'+a.payoutsLog.map(p=>line(esc(p.date),cash(p.amount))).join('')+'</details>':'')+
     line('Win rate · average R / expectancy', pct(s.win)+' · '+num(s.r))+
     (a.observations?.length ? '<details><summary>Equity history</summary>'+
       a.observations.slice().reverse().map(o => line(esc(today(new Date(o.at))),cash(o.equity))).join('')+'</details>' : '');
@@ -247,23 +257,24 @@ function premarket(k){
     field('bias','4H directional bias',p.bias)+field('structure','1H order flow and structure',p.structure)+
     field('levels','15M points of interest',p.levels)+field('liquidity','Draw on liquidity',p.liquidity)+field('smt','SMT divergence',p.smt)+
     field('limit','Maximum risk (%)',p.limit,'number','min="0" max="100" step=".01"')+'</div>'+
-    area('news','Economic news',p.news)+area('primary','Primary scenario',p.primary)+area('alternate','Alternative scenario',p.alternate),
+    area('checklist','1M execution checklist',p.checklist)+
+    area('news','Economic calendar · events and times (manual)',p.news)+area('primary','Primary scenario',p.primary)+area('alternate','Alternative scenario',p.alternate),
     v => put('premarket~'+v.date,v));
 }
 const accountOptions = v => accounts().map(a => '<option value="'+esc(a.id)+'" '+(a.id === v ? 'selected': '')+'>'+esc(a.name)+'</option>').join('');
 function tradeRows(){
-  const rows = journal().filter(t => (!accountFilter || t.account === accountFilter) && [t.instrument, t.model, t.lesson, t.date].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a, b) => (b.date+b.time).localeCompare(a.date+a.time));
+  const rows = journal().filter(t => (!accountFilter || t.account === accountFilter) && [t.instrument, t.model, t.lesson, t.date].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sortTrades==='Net P&L'?(net(b)??-Infinity)-(net(a)??-Infinity):(sortTrades==='Oldest'?-1:1)*(b.date+b.time).localeCompare(a.date+a.time));
   return rows.map(t => '<div class="line spread"><div><b>'+esc(t.instrument)+'</b> · '+esc(t.direction)+'<br><small>'+esc(t.date)+' · '+esc(t.time)+' IST · '+esc(t.rules)+
     '</small></div><div class="row"><strong>'+
     cash(net(t))+
     '</strong>'+
-    button('Edit', 'trade', t.id)+
+    button('Edit', 'trade', t.id)+button(icon('Trash2')+'<span class="sr">Delete trade</span>','deleteTrade',t.id,'round')+
     '</div></div>').join('') || empty('No matching trades.')
 }
 function pairView(p){
-  const t = db['trade~'+p.trade];
+  const t = journal().find(t=>t.id===p.trade);
   const r = t && t.risk>0 && net(t) !== null ? net(t)/t.risk: null;
-  return '<div class="line"><div class="pair"><article><small>ACTUAL</small><h3>'+esc(t?.instrument || 'Missed setup')+'</h3>'+num(r)+' R<p>'+esc(t?.lesson || '')+'</p>'+
+  return '<div class="line"><div class="pair"><article><small>ACTUAL</small><h3>'+esc(t?.instrument || (p.trade?'Removed trade':'Missed setup'))+'</h3>'+num(r)+' R<p>'+esc(t?.lesson || '')+'</p>'+
     photo(t?.after || t?.before)+
     '</article><article><small>BACKTEST</small><h3>'+
     esc(p.model)+
@@ -272,37 +283,39 @@ function pairView(p){
     ' R<p>'+
     esc(p.plan)+
     '</p>'+
-    photo(p.image)+
+    photo(p.image||t?.backtest)+
     '</article></div>'+
-    line('Execution efficiency', r != null && p.r>0 ? pct(100*r/p.r): '—')+
+    line('Rule adherence',esc(t?.rules||'Unrated'))+line('Execution accuracy · manual review',p.accuracy?esc(p.accuracy)+'%':'—')+line('Deviation',esc(p.deviation||'—'))+
     '<p>'+
     esc(p.lesson)+
     '</p>'+
-    button('Edit review', 'pair', p.id)+
+    button('Edit review', 'pair', p.id)+button('Export PNG','shareReview',p.id)+
     '</div>'
 }
 function calendar(){
+  const monthRecords=days(),milestones=voyage(rawDays(),journal()).milestones;
   const first = calMode === 'Week' ? offset(day, -((weekday(day)+6)%7)): day.slice(0, 7)+'-01', start = offset(first, -((weekday(first)+6)%7)), n = calMode === 'Week' ? 7: Math.ceil((((weekday(first)+6)%7)+new Date(Date.UTC(+first.slice(0, 4), +first.slice(5, 7), 0)).getUTCDate())/7)*7;
   const d = rec();
   const scheduled = db['schedule~'+day]?.kind;
   const grid = calMode === 'Day' ? '' : '<div class="calendar">'+
     ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => '<small>'+x+'</small>').join('')+
     Array.from({length: n}, (_, i) => {
-    const k = offset(start, i), x = db['day~'+k];
+    const k = offset(start, i), x = monthRecords[k];
     const rest = x?.kind === 'Rest' || db['schedule~'+k]?.kind === 'Rest';
     const missed = k < today() && k >= prefs().first && (!x || score(x) === 0);
-    return button(k.slice(-2)+'<small>'+(rest ? 'Rest': missed ? 'Missed': x ? pct(score(x)): '—')+'</small>', 'date', k, (k === day ? 'selected ': '')+(rest ? '' : missed ? 'calMiss' : x && score(x) !== null ? (score(x) >= x.threshold ? 'calDone': score(x)>0 ? 'calPartial': '') : ''))
+    const tradesHere=journal().filter(t=>t.date===k && net(t)!=null);
+    return button(k.slice(-2)+'<small>'+(rest ? 'Rest': missed ? 'Missed': x ? pct(score(x)): '—')+'</small>'+(tradesHere.length?'<small>'+cash(stats(tradesHere).sum)+'</small>':'')+(milestones.includes(k)?icon('Trophy'):''), 'date', k, tone(score(x))+' '+(k === day ? 'selected ': '')+(rest ? '' : missed ? 'calMiss' : x && score(x) !== null ? (score(x) >= x.threshold ? 'calDone': score(x)>0 ? 'calPartial': '') : ''))
   }).join('')+
     '</div>';
   return card('Calendar', '<div class="spread">'+button('‹ Previous', 'calJump', '-1')+'<b>'+esc(calMode === 'Day' ? dateTitle(day) : day.slice(0, 7))+'</b>'+button('Next ›', 'calJump', '1')+'</div>'+grid, tabs(['Month', 'Week', 'Day'], calMode, 'calMode'))+
-    card(dateTitle(day), line('Discipline', pct(score(d)))+line('Closed trade P&L', cash(stats(journal().filter(t => t.date === day)).sum))+line('Day type', esc(d?.kind || scheduled || 'No record'))+
+    card(dateTitle(day), line('Discipline', pct(score(d)))+line('Closed trade P&L', journal().some(t=>t.date===day&&net(t)!=null)?cash(stats(journal().filter(t => t.date === day)).sum):'—')+line('Day type', esc(d?.kind || scheduled || 'No record'))+
     line('Goals due', esc(list('goal').filter(g => g.deadline === day).map(g => g.name).join(', ') || '—'))+
-    '<p>'+
+    (day>today()?tmpl().filter(g=>g.days.includes(weekday(day)) && scheduled!=='Rest' && applicable({kind:scheduled},g)).map(g=>line(esc(g.name),times(g,day).join(' – '))).join(''):'')+'<p>'+
     esc(d?.note || 'No reflection saved.')+
     '</p>'+
     '<div class="actions">'+journal().filter(t => t.date === day).map(t => button(esc(t.instrument), 'trade', t.id)).join('')+
     list('entry').filter(e => !e.deleted && e.date === day).map(e => button(esc(e.title || e.type), 'entry', e.id)).join('')+
-    '</div>', d ? button('View protocols', 'datedProtocol'): day > today() ? button(scheduled === 'Rest' ? 'Clear rest day' : 'Schedule rest', 'futureRest', day) : '')+
+    '</div>', d ? button('View protocols', 'datedProtocol'): day > today() ? button('Plan day', 'futureRest', day) : '')+
     card('Activities', activities(day).map(a => '<div class="line spread"><div><b>'+esc(a.title)+'</b><br><small>'+esc(a.time)+' IST</small></div>'+
       button('Edit','activity',a.id)+'</div>').join('') || empty('No custom activities for this date.'),button('Add activity','activity'));
 }
@@ -312,7 +325,7 @@ function activities(date){
     .sort((a,b) => a.time.localeCompare(b.time));
 }
 function upcoming(){
-  const k = today(), d = db['day~'+k], now = istTime(new Date());
+  const k = today(), d = db['day~'+k], now = istTime(new Date(clockNow()));
   const current = (d?.groups || []).filter(g => applicable(d,g) && progress(g,d)[0] < progress(g,d)[1])
     .map(g => ({title:g.name, time:times(g,k)[0], protocol:true}));
   const next = [...current, ...activities(k)].filter(a => a.time >= now).sort((a,b) => a.time.localeCompare(b.time))[0];
@@ -355,7 +368,7 @@ function spark(values){
 function analytics(){
   const from = offset(today(), 1-range), ts = journal().filter(t => t.date >= from && t.date <= today() && (!accountFilter || accountFilter === t.account)), s = stats(ts), rows = history(days(), prefs().first, offset(today(), -1)).filter(r => r.k >= from), miss = new Map(), protocols = new Map();
   for (const {k} of rows){
-    const d = db['day~'+k];
+    const d = daily(k);
     for (const g of d?.groups || []){
       if (!applicable(d, g))continue;
       const a = protocols.get(g.name) || [0, 0];
@@ -378,7 +391,7 @@ function analytics(){
       run.n++
     }else run = null
   }
-  const groupBy = field => Object.entries(Object.groupBy(ts, t => t[field] || 'Unspecified')).map(([k, v]) => line(esc(k), cash(stats(v).sum))).join('') || empty('No trades recorded.');
+  const groupBy = field => Object.entries(Object.groupBy(ts, t => t[field] || 'Unspecified')).map(([k, v]) => line(esc(k), stats(v).count?cash(stats(v).sum):'—')).join('') || empty('No trades recorded.');
   return '<div class="spread">'+tabs(['7', '30', '90'], String(range), 'range')+'<label>Account<select id="accountFilter"><option value="">All accounts</option>'+accountOptions(accountFilter)+
     '</select></label></div><div class="metrics">'+
     [
@@ -394,6 +407,8 @@ function analytics(){
     card('Discipline trend', spark(rows.map(r => r.v))+line('Period consistency', pct(average(rows)))+line('Longest streak in period', streak(rows).best+' days'))+
     card('Protocol completion', [...protocols].map(([k, [n, t]]) => line(esc(k), pct(t ? n/t*100: null))).join('') || empty('No finalized records.'))+
     '</div><div class="stack">'+
+    card('Completion rates',completionRates(from))+
+    card('Session results',tradeBreakdown(ts))+
     card('Accountability', [...miss].sort((a, b) => b[1]-a[1]).slice(0, 3).map(([k, v]) => line(esc(k), v+' missed')).join('')+
     line('Outside NY window', ts.filter(t => {
     const g = (db['day~'+t.date]?.groups || tmpl()).find(g => g.name === 'Trading');
@@ -409,11 +424,14 @@ function analytics(){
     '</div></div>'
 }
 function render(){
+  const low=matchMedia('(prefers-reduced-motion:reduce)').matches||prefs().motion==='Reduced';
+  document.body.dataset.page=screen;
+  document.body.dataset.motion=low?'minimal':prefs().motion==='Balanced'||navigator.hardwareConcurrency<=4||navigator.connection?.saveData?'balanced':'full';
   document.body.classList.toggle('light', prefs().theme === 'Light');
   document.body.classList.toggle('reduce-motion', prefs().motion === 'Reduced');
   document.body.classList.toggle('slim', !!prefs().slim);
   if (opening){
-    root.innerHTML = '<main class="opening"><h1>Opening your workspace</h1><p>Waiting for saved records.</p>'+button('Account settings', 'settings')+'</main>';
+    root.innerHTML = '<main class="opening">'+icon('Voyage')+'<h1>Opening your workspace</h1><p>Waiting for saved records.</p>'+button('Account settings', 'settings')+'</main>';
     return;
   }
   const sub = {
@@ -424,30 +442,30 @@ function render(){
     Analytics: 'Performance from saved records',
     Journal: 'Notes, intentions and reflections',
     Profile: 'Personal workspace',
-    Fitness: 'Training and recovery'
+    Voyage:'Discipline. Consistency. Freedom.',Fitness: 'Training and recovery'
   };
   const homeScreen = screen === 'Home';
   const round = (glyph, action, label, cls = '') => '<button class="round glass-button '+cls+'" aria-label="'+label+'" title="'+label+'" data-act="'+action+'">'+icon(glyph)+'</button>';
   const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+navLabel(n)+'" '+
     (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+navLabel(n)+'</span></button>';
-  const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile};
-  root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>DISCIPLINE OS</small></div></div><nav aria-label="Workspace">'+
-    '<small>Workspace</small>'+navs.map(navButton).join('')+'<small>Activity</small>'+extraNavs.map(navButton).join('')+
+  const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile,Voyage:voyageMap};
+  root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>PIRATE KING EDITION</small></div></div><nav aria-label="Workspace">'+
+    '<small>Captain’s log</small>'+navs.map(navButton).join('')+'<small>Activity</small>'+extraNavs.map(navButton).join('')+
     '</nav><footer>'+
     '<button data-act="settings" aria-label="Settings" title="Settings">'+icon('Gear')+'<span>Settings</span></button>'+
     '<button data-act="collapse" aria-label="'+(prefs().slim ? 'Expand' : 'Collapse')+' sidebar" title="Toggle sidebar">'+icon(prefs().slim ? 'Expand' : 'Collapse')+'<span>Collapse</span></button>'+
     '</footer></aside><main class="'+(homeScreen ? 'today-view' : 'workspace-view')+'"><div class="top">'+
-    '<span class="mobile-brand"><img src="/os/icon.svg" alt="">VALDRÆX</span><span class="status"><span class="dot"></span>'+ (
-    cloud ? pending ? 'Syncing…' : 'Cloud workspace': 'Device workspace')+
+    '<span class="mobile-brand"><img src="/os/icon.svg" alt="">VALDRÆX</span><span class="status" role="status"><span class="dot"></span>'+ (
+    cloud ? pending ? 'Syncing…' : syncIssue?'Sync paused':'Cloud workspace': 'Device workspace')+
     '</span><div class="row top-controls">'+
     (window.vxAuthMethod === 'email' && !window.vxAuthenticated ? button(icon('Profile')+'Sign in','login','','glass-button login-control') : '')+
     '<time id="clock">'+
-    istTime(new Date())+
+    istTime(new Date(clockNow()))+
     ' IST</time>'+
     round('Images','scene','Choose a landscape')+
     round('Bell','reminders',prefs().alertsEnabled === false ? 'Reminders paused' : 'Reminders',prefs().alertsEnabled === false ? '' : 'reminders-active')+
     round('Gear','settings','Settings','mobileSettings')+
-    '</div></div><div class="heading"><div><h1'+(homeScreen ? ' id="greeting"' : '')+'>'+(
+    '</div></div><div class="heading"><div><span class="chapter">'+icon('Anchor')+' '+(homeScreen?'Captain’s headquarters':'Chapter '+String([...navs,...extraNavs].indexOf(screen)+1).padStart(2,'0'))+'</span><h1'+(homeScreen ? ' id="greeting"' : '')+'>'+(
     {
     Home: '',
     Protocols: 'Daily protocols',
@@ -455,7 +473,7 @@ function render(){
     Calendar: 'Calendar',
     Analytics: 'Analytics',
     Journal: 'Personal journal',
-    Profile: 'Profile',
+    Profile: 'Personal growth', Voyage:'Voyage map',
     Fitness: 'Fitness'
   }[screen])+
     '</h1><p class="sub muted">'+
@@ -466,6 +484,7 @@ function render(){
     views[screen]())+
     '</main>';
   updateScene();
+  animateView();
   hydrateImages(root)
 }
 const field = (name, title, value = '', type = 'text', extra = '') => '<label>'+esc(title)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
@@ -513,12 +532,12 @@ function dialog(title, body, save, after){
 function setPref(v){
   put('prefs', {...prefs(), ...v})
 }
-function reflect(){
-  const d = db['day~'+today()];
-  dialog('Daily journal', area('note', 'Reflection and lessons', d.note)+field('book', 'Book', d.book)+field('pages', 'Reading progress (page or chapter)', d.pages), v => persistDay({...d, ...v}))
+function reflect(key=today()){
+  const d = db['day~'+key];
+  dialog('Daily journal', area('note', 'Reflection and lessons', d.note)+field('book', 'Book', d.book)+field('pages', 'Reading progress (page or chapter)', d.pages)+area('review','Mood, wins, setbacks, mistakes, lessons and tomorrow’s priorities',d.review), v => persistDay({...db['day~'+key], ...v}))
 }
 let journalQuery = '', journalDate = '';
-const entryTypes = ['Daily entry', 'Morning intention', 'Evening reflection', 'Trading psychology', 'Book notes', 'Weekly review', 'Personal goals'];
+const entryTypes = ['Daily entry', 'Morning intention', 'Evening reflection', 'Trading psychology', 'Book notes', 'Weekly review','Monthly review', 'Personal goals'];
 function entryRows(){
   const search = journalQuery.toLowerCase();
   const entries = list('entry').filter(e => !e.deleted && (!journalDate || e.date === journalDate) &&
@@ -535,8 +554,8 @@ function journalView(){
     '<label>Date<input type="date" id="journalDate" value="'+esc(journalDate)+'"></label></div>'+
     '<div id="entryRows">'+entryRows()+'</div>', button('New entry', 'entry', '', 'primary'));
 }
-function editEntry(key){
-  const e = db['entry~'+key] || {id:id(), date:journalDate || today(), type:entryTypes[0]};
+function editEntry(key,reviewType){
+  const e = db['entry~'+key] || {id:id(), date:journalDate || today(), type:reviewType||entryTypes[0],body:reviewType?'Wins\n\nSetbacks and emotions\n\nTrading mistakes and rule violations\n\nLessons and improvements\n\nNext priorities\n':''};
   const recordKey = 'entry~'+e.id;
   const owner = scope;
   let timer;
@@ -645,10 +664,13 @@ function editWorkout(key){
 function profile(){
   const p = prefs();
   return '<div class="columns"><div class="stack">'+
+    card('Reading log',books.map((name,i)=>line(name,button('Page '+num(db['reading~'+i]?.page||0),'reading',i))).join(''))+
+    card('Reviews', '<div class="actions">'+['Daily entry','Weekly review','Monthly review'].map(type=>button(type,'review',type)).join('')+'</div>',button('History','nav','Journal'))+
     card('Workspace', line('Display name', esc(p.name || '—'))+line('Appearance', esc(p.theme))+line('Time zone', 'Asia/Kolkata'),
       button('Settings', 'settings'))+
     card('Dashboard', empty('Choose the modules and order you see on Today.'), button('Customize', 'dashboard'))+
     '</div><div class="stack">'+card('Goals & milestones', goalList(), button('+ Goal', 'goal'))+
+    card('Archived goals',list('goal').filter(g=>g.status==='Archived').map(g=>line(esc(g.name),button('Edit','goal',g.id))).join('')||empty('Nothing archived.'))+
     card('Activity', '<div class="actions">'+extraNavs.map(n => button(icon(n)+' '+n, 'nav', n)).join('')+'</div>')+'</div></div>';
 }
 function editDashboard(){
@@ -687,19 +709,24 @@ function account(k){
     ['point', 'USD per point per unit / contract']
   ].map(([k, l]) => field(k, l, a[k], 'number', 'min=".000001" step="any" required')).join('')+
     field('max', 'Maximum trades per session', a.max, 'number', 'min="1" required')+
-    sel('mode', 'Drawdown basis', ['Static', 'Trailing recorded equity'], a.mode)+
+    sel('mode', 'Drawdown basis', ['Static', 'Trailing recorded equity','End-of-day trailing'], a.mode)+
     field('equity', 'Latest observed equity (USD)', a.equity, 'number', 'step=".01" min="0"')+
     field('balance', 'Observed balance (USD)', a.balance, 'number', 'step=".01" min="0"')+
+    field('target','Profit target (%)',a.target,'number','step=".01" min="0"')+
+    sel('status','Account status',['Active','Paused','Completed','Closed'],a.status)+
+    sel('alert','Risk warning',['1%','2%','Off'],a.alert)+
     field('payouts', 'Total payouts (USD)', a.payouts, 'number', 'step=".01" min="0"')+
     area('ruleNotes', 'Account rules', a.ruleNotes)+
     '</div><small>Journal estimates use your configured point value. Enter a new equity observation when your broker balance changes.</small>', v => {
     const observations = [...(a.observations || [])];
     if (v.equity !== '' && v.equity !== a.equity)observations.push({at: new Date().toISOString(), equity: Number(v.equity)});
-    put('account~'+a.id, {...a, ...v, observations});
+    const payoutsLog=[...(a.payoutsLog||[])];
+    if(v.payouts!==''&&v.payouts!==a.payouts)payoutsLog.push({date:today(),amount:+v.payouts-Number(a.payouts||0)});
+    put('account~'+a.id, {...a, ...v, observations,payoutsLog});
     if (!prefs().active)setPref({active: a.id})
   })
 }
-const photo = key => key ? '<img class="preview" data-media="'+esc(key)+'" alt="Chart screenshot">': '';
+const photo = key => key ? '<img class="preview" tabindex="0" data-media="'+esc(key)+'" alt="Chart screenshot">': '';
 function mediaDb(){
   return new Promise((res, rej) => {
     const r = indexedDB.open('valdraex-charts', 1);
@@ -711,10 +738,13 @@ function mediaDb(){
 async function imageStore(file, existing){
   if (!file?.size)return existing || '';
   if (file.size>5*1024*1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))throw Error('Choose a PNG, WebP or JPEG under 5 MB.');
+  const bitmap=await createImageBitmap(file).catch(()=>{throw Error('Unable to read this image.')});
+  bitmap.close();
   const key = id(), owner = scope;
   if (cloud)await cloud.imagePut(key, file);
   if (scope !== owner)throw Error('The workspace changed while uploading the image.');
   const conn = await mediaDb();
+  if(scope!==owner){conn.close();throw Error('Account changed.')}
   await new Promise((res, rej) => {
     const tx = conn.transaction('images', 'readwrite');
     tx.objectStore('images').put(file, scope+'/'+key);
@@ -722,20 +752,21 @@ async function imageStore(file, existing){
     tx.onerror = () => rej(tx.error)
   });
   conn.close();
+  if(scope!==owner)throw Error('Account changed.');
   return key
 }
 async function hydrateImages(el){
   for (const img of el.querySelectorAll('[data-media]')){
     try{
-      const key = img.dataset.media, conn = await mediaDb();
+      const key = img.dataset.media, owner=scope, conn = await mediaDb();
       let blob = await new Promise((res, rej) => {
         const r = conn.transaction('images').objectStore('images').get(scope+'/'+key);
         r.onsuccess = () => res(r.result);
         r.onerror = () => rej(r.error)
       });
       conn.close();
-      if (!blob && cloud)blob = await cloud.imageGet(key);
-      if (blob){
+      if(owner!==scope||!img.isConnected)return; if (!blob && cloud)blob = await cloud.imageGet(key);
+      if (blob&&scope===owner&&img.isConnected){
         const u = URL.createObjectURL(blob);
         img.onload = () => URL.revokeObjectURL(u);
         img.src = u
@@ -751,7 +782,7 @@ function trade(k){
     notice('Create an account before logging a trade.');
     return
   }
-  const t = db['trade~'+k] || {id: id(), account: selected().id, date: today(), time: istTime(new Date()), instrument: 'NAS100', session: 'New York'};
+  const t = db['trade~'+k] || {id: id(), account: selected().id, date: today(), time: istTime(new Date(clockNow())), instrument: 'NAS100', session: 'New York'};
   const prices = [
     ['entry', 'Entry price'],
     ['stop', 'Stop loss'],
@@ -767,6 +798,10 @@ function trade(k){
     sel('direction', 'Direction', ['Long', 'Short'], t.direction)+
     sel('session', 'Session', ['New York', 'London', 'Asia', 'Other'], t.session)+
     prices.map(([name, label], i) => field(name, label, t[name] ?? (name === 'point' ? db['account~'+t.account].point: name === 'fees' ? 0: ''), 'number', 'step="any" '+(i<5 ? 'required min=".00000001"': name === 'fees' ? 'min="0"': ''))).join('')+
+    field('exit','Exit price',t.exit,'number','step="any" min="0"')+
+    field('slippage','Slippage cost (USD)',t.slippage,'number','step="any" min="0"')+
+    field('actualRisk','Actual risk (USD)',t.actualRisk,'number','step="any" min="0"')+
+    sel('entryCheck','1M entry confirmation',['Unrecorded','Confirmed','Absent'],t.entryCheck)+
     sel('rules', 'Rule adherence', ['', 'Followed', 'Violated'], t.rules)+
     ['dailyBias', 'fourHour', 'structure', 'liquidity', 'model', 'emotion'].map((n, i) => field(n, ['Daily bias', '4H bias', '1H structure', 'Liquidity objective', 'Entry model', 'Emotional state'][i], t[n])).join('')+
     sel('smt', 'SMT confirmation', ['Not required', 'Confirmed', 'Absent'], t.smt)+
@@ -775,17 +810,21 @@ function trade(k){
     area('lesson', 'Mistakes, violations and lessons', t.lesson)+
     fileField('before', 'Before screenshot')+
     fileField('after', 'After screenshot')+
+    fileField('backtest','Backtest screenshot')+photo(t.backtest)+
     photo(t.before)+
     photo(t.after)+area('annotations', 'Screenshot annotations', t.annotations)+
     '</div><output id="estimate"></output>', async v => {
     const a = db['account~'+v.account], other = journal().filter(x => x.id !== t.id), calc = tradeCalc(v, a, other);
     if (!calc.valid)throw Error('Check stop and target placement for the selected direction.');
     if (db['day~'+v.date]?.noTrade)throw Error('This date has a saved no-trade declaration. Check the trade date.');
+    const workspace=scope;
     const before = await imageStore(v.before, t.before), after = await imageStore(v.after, t.after);
+    const backtest=await imageStore(v.backtest,t.backtest);
+    if(workspace!==scope)throw Error('Account changed.');
     put('trade~'+t.id, {
       ...v,
       id: t.id,
-      before,
+      before,backtest,
       after,
       risk: calc.amount,
       riskPct: calc.percent,
@@ -797,6 +836,7 @@ function trade(k){
     const f = modal.querySelector('form');
     function update(){
       const v = Object.fromEntries(new FormData(f)), a = db['account~'+v.account], c = tradeCalc(v, a, journal().filter(x => x.id !== t.id));
+      f.querySelector('output').classList.toggle('risk-alert',!!c.flags.length);
       f.querySelector('output').textContent = 'Estimated risk '+cash(c.amount)+' · '+pct2(c.percent)+' · planned '+num(c.rr)+' R'+(net(v) !== null && c.amount>0 ? ' · realized '+num(net(v)/c.amount)+' R': '')+(
         c.flags.length ? ' · '+c.flags.join(' · '): '')
     }
@@ -809,15 +849,22 @@ function trade(k){
   })
 }
 const pct2 = n => num(n)+'%';
+function drawdownFloor(a){
+  const points=a.observations||[];
+  const eod=Object.entries(Object.fromEntries(points.map(o=>[today(new Date(o.at)),o.equity]))).filter(([k])=>k<today()).map(([,v])=>v);
+  const reference=a.mode==='End-of-day trailing'?eod:a.mode==='Trailing recorded equity'?points.map(o=>o.equity):[];
+  return Math.max(+a.size,...reference)-a.size*a.dd/100
+}
 function tradeCalc(v, a, other){
-  const sign = v.direction === 'Long' ? 1: -1, dist = (v.entry-v.stop)*sign, target = (v.target-v.entry)*sign, amount = Math.abs(dist)*v.qty*v.point+Number(v.fees || 0), percent = 100*amount/a.size, rr = amount ? (target*v.qty*v.point-Number(v.fees || 0))/amount: null, b = risk(a, other, v.date), flags = [];
-  if (percent>a.per)flags.push('Oversized risk');
-  if (amount>b.left)flags.push('Daily budget exceeded');
+  const sign = v.direction === 'Long' ? 1: -1, dist = (v.entry-v.stop)*sign, target = (v.target-v.entry)*sign, amount = Math.abs(dist)*v.qty*v.point+Number(v.fees || 0)+Number(v.slippage||0), percent = 100*amount/a.size, rr = amount ? (target*v.qty*v.point-Number(v.fees || 0)-Number(v.slippage||0))/amount: null, b = risk(a, other, v.date), flags = [];
+  if (Math.max(percent,100*Number(v.actualRisk||0)/a.size)>a.per)flags.push('Oversized risk');
+  if (Math.max(amount,Number(v.actualRisk||0))>b.left)flags.push('Daily budget exceeded');
   if (other.filter(t => t.date === v.date && t.session === v.session && t.account === a.id).length >= a.max)flags.push('Session trade limit');
   const gross = stats(other.filter(t => t.account === a.id && t.date === v.date)).sum+(net(v) || 0);
-  if (-gross>a.size*a.loss/100)flags.push('Daily loss limit');
-  const peak = Math.max(+a.size, ...(a.observations || []).map(o => o.equity)), floor = (a.mode === 'Trailing recorded equity' ? peak: +a.size)-a.size*a.dd/100;
-  if (a.equity !== '' && a.equity != null && a.equity<floor)flags.push('Equity below drawdown floor');
+  if (-gross>=a.size*a.loss/100)flags.push('Daily loss limit');
+  const floor = drawdownFloor(a);
+  if(a.alert!=='Off' && Math.max(percent,100*Number(v.actualRisk||0)/a.size)>=parseFloat(a.alert||'1%'))flags.push('Risk warning · '+(a.alert||'1%'));
+  if (a.equity !== '' && a.equity != null && a.equity<=floor)flags.push('Equity below drawdown floor');
   return {valid: dist>0 && target>0, amount, percent, rr, flags}
 }
 function pair(k){
@@ -827,6 +874,8 @@ function pair(k){
     '</select></label>'+
     field('model', 'Backtested setup', p.model, 'text', 'required')+
     field('r', 'Hypothetical R', p.r, 'number', 'step="any" required')+
+    field('accuracy','Checklist adherence (%)',p.accuracy,'number','min="0" max="100"')+
+    sel('deviation','Deviation',['None','Missed entry','Premature exit','Emotion','Rule violation','Other'],p.deviation)+
     area('plan', 'Planned execution', p.plan)+
     area('lesson', 'Violations, missed setups and lessons', p.lesson)+
     fileField('image', 'Backtest screenshot')+
@@ -834,7 +883,7 @@ function pair(k){
 }
 function goal(k){
   const g = db['goal~'+k] || {id: id(), progress: 0};
-  dialog('Goal & milestone', field('name', 'Milestone', g.name, 'text', 'required')+sel('category', 'Category', ['Trading progression', 'Financial', 'Academic', 'Personal', 'Fitness', 'Reading'], g.category)+
+  dialog('Goal & milestone', field('name', 'Milestone', g.name, 'text', 'required')+sel('category', 'Category', ['Trading progression', 'Financial', 'Academic', 'Personal', 'Fitness', 'Reading','Japan relocation','Habits','Weekly','Monthly'], g.category)+sel('status','Status',['Active','Archived'],g.status)+
     field('deadline', 'Deadline', g.deadline, 'date', 'required')+
     field('target', 'Target', g.target, 'number', 'required min=".0001" step="any"')+
     field('progress', 'Progress', g.progress, 'number', 'required min="0" step="any"')+(
@@ -847,9 +896,7 @@ function goal(k){
 }
 function saveRoutine(groups){
   if (day !== today())throw Error('Open today’s protocols to edit the routine.');
-  const d = db['day~'+today()];
   put('template', groups);
-  persistDay({...d, groups:newDay(today(), groups, d.threshold).groups});
 }
 function routine(groupIndex = 0){
   const source = tmpl();
@@ -866,8 +913,8 @@ function routine(groupIndex = 0){
     field('weight', 'Protocol weight', g.weight, 'number', 'required min="1" step="any"')+
     '</div><div class="actions">'+
     ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((l, i) => '<label><input type="checkbox" name="wd'+i+'" '+(g.days.includes(i) ? 'checked': '')+'>'+l+'</label>').join('')+
-    '</div><div id="editTasks"></div><button type="button" id="addTask">+ Task</button><small>Changes apply to today and future dates. Historical snapshots retain their original tasks and weights.</small>', v => {
-    if (v.end <= v.start)throw Error('End time must follow start time.');
+    '</div><div id="editTasks"></div><button type="button" id="addTask">+ Task</button><small>Changes apply from tomorrow. Historical snapshots retain their original tasks and weights.</small>', v => {
+    if (v.end === v.start)throw Error('Start and end must differ. Earlier end times cross midnight.');
     const tasks = [...modal.querySelectorAll('.editor')].map(el => ({
       id: el.dataset.id,
       name: el.querySelector('[data-name]').value.trim(),
@@ -899,7 +946,7 @@ function routine(groupIndex = 0){
         '<button type="button" data-task="duplicate">Copy</button><button type="button" data-task="delete">Remove</button></div></details>';
       el.onclick = e => {
         const action = e.target.dataset.task;
-        if (action === 'delete')el.remove();
+        if (action === 'delete' && confirm('Remove this task from the routine?'))el.remove();
         if (action === 'up' && el.previousElementSibling)box.insertBefore(el,el.previousElementSibling);
         if (action === 'down' && el.nextElementSibling)box.insertBefore(el.nextElementSibling,el);
         if (action === 'duplicate')add({id:id(), name:el.querySelector('[data-name]').value,
@@ -914,7 +961,7 @@ function routine(groupIndex = 0){
       const action = control.dataset.protocol, updated = [...source];
       let position = groupIndex;
       if (action === 'delete'){
-        if (!confirm('Delete this protocol from today and future routines?'))return;
+        if (!confirm('Remove this protocol from tomorrow onward?'))return;
         updated.splice(groupIndex,1);
         position = Math.max(0,groupIndex-1);
       } else if (action === 'duplicate'){
@@ -933,7 +980,7 @@ function routine(groupIndex = 0){
 function exportData(type){
   let data;
   if (type === 'JSON')data = JSON.stringify({exportedAt: new Date().toISOString(), records: db}, null, 2);else{
-    const cols = ['date', 'time', 'account', 'instrument', 'direction', 'model', 'risk', 'plannedRR', 'pnl', 'fees', 'net', 'rules', 'lesson'];
+    const cols = ['date','time','account','instrument','direction','model','session','entry','exit','qty','stop','target','risk','actualRisk','plannedRR','pnl','fees','slippage','net','rules','lesson'];
     const csv = v => '"'+String(v ?? '').replace(/^[=+@-]/, m => "'"+m).replaceAll('"', '""')+'"';
     data = [cols, ...journal().map(t => cols.map(k => k === 'net' ? net(t): t[k]))].map(r => r.map(csv).join(',')).join('\r\n')
   }
@@ -974,7 +1021,7 @@ function remindersPanel(){
     granted:'System notifications are allowed on this device.',
   }[mode];
   dialog('Reminders',
-    '<div class="alert-settings"><label class="alert-switch"><span><strong>Timed reminders</strong><small>Protocol and activity alerts · India time</small></span>'+
+    '<div class="alert-settings"><label class="alert-switch"><span><strong>Timed reminders</strong><small>While this app is open · India time</small></span>'+
     '<input name="enabled" type="checkbox" role="switch" '+(p.alertsEnabled !== false ? 'checked' : '')+'></label>'+
     '<div class="alert-delivery"><p>'+status+'</p><div class="actions">'+
     (mode === 'default' ? '<button type="button" class="glass-button" data-alert-permission>Enable system alerts</button>' : '')+
@@ -984,17 +1031,17 @@ function remindersPanel(){
       '<p class="muted">No custom times set.</p>')+
     '</div><details class="alert-section"><summary>Protocol alerts and quiet hours</summary><div class="alert-checks">'+
     groups.map((g,i) => '<label><input type="checkbox" name="rem'+i+'" '+(selected.has(g.name) ? 'checked' : '')+'>'+esc(g.name)+'</label>').join('')+
-    '</div><div class="fields">'+field('quietStart','Quiet hours start (IST)',p.quietStart,'time')+
+    '</div><div class="fields">'+field('reflectionTime','Daily reflection (IST)',p.reflectionTime,'time')+field('weeklyTime','Sunday review (IST)',p.weeklyTime,'time')+'<label><input type="checkbox" name="deadlineAlerts" '+(p.deadlineAlerts?'checked':'')+'>Grace and deadline alerts</label>'+field('quietStart','Quiet hours start (IST)',p.quietStart,'time')+
     field('quietEnd','Quiet hours end (IST)',p.quietEnd,'time')+'</div></details></div>', v => {
     if (Boolean(v.quietStart) !== Boolean(v.quietEnd) || (v.quietStart && v.quietStart === v.quietEnd))
       throw Error('Set two different times for quiet hours, or clear both.');
-    setPref({alertsEnabled:Boolean(v.enabled), reminders:groups.filter((_,i) => v['rem'+i]).map(g => g.name),
+    setPref({reflectionTime:v.reflectionTime,weeklyTime:v.weeklyTime,deadlineAlerts:!!v.deadlineAlerts,alertsEnabled:Boolean(v.enabled), reminders:groups.filter((_,i) => v['rem'+i]).map(g => g.name),
       quietStart:v.quietStart, quietEnd:v.quietEnd});
   }, () => {
     modal.querySelectorAll('[data-alert-edit]').forEach(control => control.onclick = () => editActivity(control.dataset.alertEdit,true));
     modal.querySelector('[data-alert-test]').onclick = () => {
       modal.close();
-      reminderBanner('Test reminder',istTime(new Date()));
+      reminderBanner('Test reminder',istTime(new Date(clockNow())));
       void systemReminder('VALDRÆX test reminder','Timed alerts are ready to use.','valdraex-test').catch(() => {});
     };
     const enable = modal.querySelector('[data-alert-permission]');
@@ -1015,15 +1062,18 @@ function settings(){
   const p = prefs();
   dialog('Workspace settings', sel('theme', 'Appearance', ['Dark', 'Light'], p.theme)+field('threshold', 'Successful day threshold (%)', p.threshold, 'number', 'min="1" max="100" required')+
     field('name', 'Display name', p.name, 'text', 'maxlength="54"')+
-    sel('motion', 'Animation intensity', ['Full', 'Reduced'], p.motion)+
+    sel('motion', 'Animation intensity', ['Full Anime','Balanced','Reduced'], p.motion)+
+    sel('progression','Voyage & celebrations',['On','Map only','Off'],p.progression)+
+    sel('scoring','Scoring from tomorrow',['Daily completion','Timed credit'],p.scoring)+
+    sel('weighting','Task credit from tomorrow',['Equal','Weighted'],p.weighting)+
+    field('lateCredit','Timed mode grace credit from tomorrow (%)',p.lateCredit??75,'number','min="0" max="100" required')+
     field('fitnessGoal', 'Weekly workout goal', p.fitnessGoal, 'number', 'min="0" max="7"')+
     '<label>Active account<select name="active">'+
     accountOptions(p.active)+
-    '</select></label><div class="actions"><button type="button" class="glass-button" data-open-reminders>Reminders</button><button type="button" data-export="JSON">Export JSON</button><button type="button" data-export="CSV">Trades CSV</button></div><div id="authArea"></div>', async v => {
+    '</select></label><div class="actions"><button type="button" class="glass-button" data-open-reminders>Reminders</button><button type="button" data-export="JSON">Export JSON</button><button type="button" data-export="CSV">Trades CSV</button></div><small>JSON includes records and image references. Back up screenshots separately.</small><div id="authArea"></div>', async v => {
     if (opening)throw Error('Wait for the cloud workspace to open before editing preferences.');
-    setPref({theme:v.theme, active:v.active, threshold:+v.threshold, name:v.name, motion:v.motion, fitnessGoal:v.fitnessGoal});
-    const d = db['day~'+today()];
-    persistDay({...d, threshold: +v.threshold})
+    setPref({theme:v.theme, active:v.active, threshold:+v.threshold, name:v.name, motion:v.motion,progression:v.progression,scoring:v.scoring,weighting:v.weighting,lateCredit:+v.lateCredit, fitnessGoal:v.fitnessGoal});
+
   }, () => {
     modal.querySelector('[data-open-reminders]').onclick = () => {if (!opening)remindersPanel()};
     modal.querySelectorAll('[data-export]').forEach(b => b.onclick = () => exportData(b.dataset.export));
@@ -1094,14 +1144,24 @@ function authDialog(mode){
     };
   })
 }
-function changeState(key, val){
-  if (day !== today())return;
-  const d = rec();
-  const focusedSelect = document.activeElement?.dataset.state === key;
-  persistDay({...d, states: {...d.states, [key]: val}});
-  render();
-  const target = CSS.escape(key);
-  root.querySelector(focusedSelect ? '[data-state="'+target+'"]' : '[data-act=check][data-arg="'+target+'"]')?.focus({preventScroll:true});
+async function changeState(key,val){
+  const d=rec(), select=document.activeElement?.dataset.state===key, owner=scope;
+  try{
+    if(!d.rules)throw Error('Historical snapshot is sealed.');
+    if(cloud?.recordTask)await cloud.recordTask(day,key,val);
+    else persistDay(recordTask(d,key,val));
+    if(owner!==scope)return;
+    render();
+    const entry=rec()?.groups.find(g=>g.tasks.some(t=>t.id===key));
+    if(entry&&val==='Done'){
+      const status=evaluateGroup(rec(),entry);
+      const task=status.tasks.find(t=>t.id===key);
+      notice((task.state==='late'?'Recovered · ':'Completed · ')+task.credit+'% credit');
+      if(status.done===status.count)celebrate(status.late?'Recovered':'Victory',entry.name,1);
+    }
+  }catch(e){report(e);render()}
+  const target=CSS.escape(key);
+  root.querySelector(select?'[data-state="'+target+'"]':'[data-act=check][data-arg="'+target+'"]')?.focus({preventScroll:true})
 }
 function go(n){
   const update = () => {
@@ -1111,7 +1171,13 @@ function go(n){
     scrollTo(0,0);
   };
   if (screen !== n && document.startViewTransition && prefs().motion !== 'Reduced' &&
-    !matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(update);
+    !matchMedia('(prefers-reduced-motion: reduce)').matches){
+    const transition=document.startViewTransition(update);
+    transition.ready.catch(err=>{
+      // A resize or another navigation can cancel the animation after the view has changed.
+      if(err.name!=='AbortError'&&!/viewport size changed/i.test(err.message))report(err);
+    });
+  }
   else update();
 }
 root.addEventListener('pointermove', e => {
@@ -1128,6 +1194,33 @@ root.addEventListener('click', e => {
   const k = b.dataset.arg;
   try{
     switch (b.dataset.act){
+      case 'formula':
+        dialog('How scoring works','<p>Each applicable task has one vote. Weighted mode divides a protocol’s weight among its tasks. Daily completion divides completed tasks by all applicable tasks. Timed credit awards 100% on time and the saved rate in grace (default 75%). Skips and misses earn 0%.</p><p>In timed mode, unfinished tasks enter the provisional score at the scheduled end. The window locks one hour later. Scheduled rest days and non-applicable tasks are excluded. Weekly and monthly figures average elapsed scored days. Missing required days count as zero.</p><p>Streaks require the saved daily threshold. Settings and schedule changes apply tomorrow. Device records use your local clock. Only cloud submissions use server time.</p>');break;
+      case 'correct':{
+        const d=db['day~'+day], tasks=d.groups.filter(g=>applicable(d,g)).flatMap(g=>g.tasks);
+        if(d.key>=today()||!tasks.length||!evaluateDay(d).final)throw Error('Only closed scheduled days can be corrected.');
+        dialog('Correct '+day,'<p>Adjust personal statistics only. The original record and earned rank stay intact.</p><label>Task<select name="task">'+tasks.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.name)+'</option>').join('')+'</select></label>'+sel('value','Corrected status',['Done','Incomplete','Skipped','Original'])+field('reason','Reason','','text','required maxlength="240"'),v=>{
+          if(!v.reason.trim())throw Error('Enter a reason.');
+          put('correction~'+d.key+'~'+v.task,{...v,date:d.key,name:tasks.find(t=>t.id===v.task).name,at:clockNow()});
+        });break}
+      case 'reading':{
+        const saved=db['reading~'+k];
+        dialog(books[k],field('page','Current page',saved?.page,'number','min="0" required')+field('total','Total pages',saved?.total,'number','min="1"'),v=>{
+          if(v.total&&+v.page>+v.total)throw Error('Progress exceeds the book length.');
+          put('reading~'+k,{...v,date:today()});
+          if(+v.total>0&&+v.page===+v.total&&(!saved?.total||+saved.page<+saved.total))celebrate('Book complete',books[k],2);
+        });break}
+      case 'review':editEntry('',k);break;
+      case 'island':showIsland(+k);break;
+      case 'restoreTrade':{
+        const t=db['trade~'+k];
+        if(db['day~'+t.date]?.noTrade)throw Error('A no-trade declaration exists for this date.');
+        put('trade~'+k,{...t,deleted:false});render();notice('Trade restored');break}
+      case 'deleteTrade':
+        if(confirm('Remove this trade from your journal and performance totals?')){
+          put('trade~'+k,{...db['trade~'+k],deleted:true});render();notice('Trade removed');
+        }break;
+      case 'shareReview':shareReview(b.closest('.line'),k).catch(report);break;
       case 'nav':
         go(k);
         break;
@@ -1140,15 +1233,14 @@ root.addEventListener('click', e => {
         go('Protocols');
         break;
       case 'reflect':
-        reflect();
+        reflect(k||today());
         break;
       case 'entry':
         editEntry(k);
         break;
       case 'savedReflection': {
         const d = db['day~'+k];
-        if (k === today())reflect();
-        else dialog('Daily reflection', '<p>'+esc(d.note)+'</p>'+line('Book',esc(d.book))+line('Reading progress',esc(d.pages)));
+        reflect(k);
         break;
       }
       case 'fitnessLog':
@@ -1167,10 +1259,16 @@ root.addEventListener('click', e => {
         chooseScene();
         break;
       case 'login':
-        authDialog('Sign in');
+        if(!localStorage.getItem('vx-intro')&&document.body.dataset.motion!=='minimal'){
+          localStorage.setItem('vx-intro','1');
+          dialog('VALDRÆX','<div class="intro">'+icon('Ship')+'<h1>Set sail</h1><p>Discipline. Consistency. Freedom.</p><button type="button">Skip intro</button></div>',null,()=>{
+            const panel=modal.querySelector('.intro'),next=()=>{if(panel.isConnected&&modal.open)authDialog('Sign in')};
+            panel.querySelector('button').onclick=next;setTimeout(next,1400);
+          });
+        }else authDialog('Sign in');
         break;
       case 'futureRest':
-        if (k > today()){put('schedule~'+k,{kind:db['schedule~'+k]?.kind === 'Rest' ? 'Scheduled' : 'Rest'});render()}
+        if(k>today())dialog('Plan '+k,sel('kind','Schedule',['Scheduled','Rest','Market holiday'],db['schedule~'+k]?.kind),v=>put('schedule~'+k,v))
         break;
       case 'activity':
         editActivity(k);
@@ -1208,7 +1306,7 @@ root.addEventListener('click', e => {
         changeState(k, rec().states[k] === 'Done' ? 'Incomplete': 'Done');
         break;
       case 'kind':
-        dialog('Day type', sel('kind', 'Schedule', ['Scheduled', 'Rest', 'Market holiday'], rec().kind), v => persistDay({...rec(), ...v}));
+        go('Calendar');
         break;
       case 'noTrade':
         {
@@ -1217,9 +1315,6 @@ root.addEventListener('click', e => {
           dialog('No-trade day', sel('decision', 'Session decision', ['No valid setup', 'Clear declaration'], d.noTrade ? 'Clear declaration': 'No valid setup')+area('reason', 'Why did you stand aside?', d.noTradeReason), v => {
             if (v.decision === 'No valid setup' && !v.reason.trim())throw Error('Record your reason.');
             const active = v.decision === 'No valid setup', states = {...d.states};
-            for (const g of d.groups.filter(g => ['Trading', 'Post-market'].includes(g.name)))for (const t of g.tasks){
-              if (active && /^(Confirm (liquidity|SMT|directional|entry)|Identify displacement|Calculate position|Record executed|Upload screenshots|Annotate entries|Compare actual)/.test(t.name) && !states[t.id])states[t.id] = 'N/A';else if (!active && d.autoExcluded?.includes(t.id))delete states[t.id]
-            }
             persistDay({
               ...d,
               states,
@@ -1237,6 +1332,7 @@ root.addEventListener('click', e => {
         range = +k;
         render();
         break;
+      case 'openDate':day=k;go('Calendar');break;
       case 'date':
         day = k;
         render();
@@ -1269,6 +1365,7 @@ root.addEventListener('toggle', e => {
   }
 }, true);
 root.addEventListener('change', e => {
+  if(e.target.id==='tradeSort'){sortTrades=e.target.value;document.querySelector('#tradeRows').innerHTML=tradeRows()}
   if (e.target.dataset.state)changeState(e.target.dataset.state, e.target.value);
   if (e.target.id === 'accountFilter'){
     accountFilter = e.target.value;
@@ -1291,11 +1388,12 @@ root.addEventListener('input', e => {
 });
 let previousCheck = Date.now()-60000;
 function checkClock(){
-  const date = new Date(), instant = date.getTime(), k = today(date);
+  const date = new Date(clockNow()), instant = date.getTime(), k = today(date);
   if (clockDay !== k && !opening){
     const old = clockDay;
     clockDay = k;
     if (day === old)day = k;
+    if(cloud?.recordTask&&!db['day~'+k]){opening=true;cloud.refresh();render();return}
     ensure();
     render()
   }
@@ -1315,16 +1413,22 @@ function checkClock(){
   const isQuiet = time => quietStart && quietEnd && (quietStart < quietEnd
     ? quietStart <= time && time < quietEnd : time >= quietStart || time < quietEnd);
   if (isQuiet(now))return;
-  const startDay = today(new Date(earliest));
-  for (const key of startDay !== k ? [startDay,k] : [k]){
+  for (const key of [offset(k,-1),k]){
     const d = db['day~'+key];
     const scheduled = [
-      ...(d?.groups || []).filter(g => applicable(d,g) && names.has(g.name)).map(g =>
-        ({id:'protocol.'+g.name,title:g.name,time:times(g,key)[0]})),
+      ...(d?.groups || []).filter(g => applicable(d,g) && names.has(g.name)).flatMap(g=>{
+        const info=evaluateGroup(d,g);
+        if(info.done===info.count)return [];
+        const events=[[info.start,'']];
+        if(prefs().deadlineAlerts)events.push([info.end,' · grace begins'],[info.lock-900000,' · locks in 15 min'],[info.lock,' · closed']);
+        return events.map(([at,suffix])=>({id:'protocol.'+g.name+suffix,title:g.name+suffix,time:istTime(new Date(at)),at}));
+      }),
+      ...(prefs().reflectionTime?[{id:'reflection',title:'Daily reflection',time:prefs().reflectionTime}]:[]),
+      ...(prefs().weeklyTime&&weekday(key)===0?[{id:'weekly',title:'Weekly review',time:prefs().weeklyTime}]:[]),
       ...activities(key).filter(a => a.remind),
     ];
     for (const item of scheduled){
-      const scheduledAt = Date.parse(key+'T'+item.time+':00+05:30');
+      const scheduledAt = item.at??Date.parse(key+'T'+item.time+':00+05:30');
       if (scheduledAt < earliest || scheduledAt > instant || !Number.isFinite(scheduledAt) || isQuiet(item.time))continue;
       const owner = scope, storageKey = 'valdraex.reminder.'+owner+'.'+item.id;
       const deliver = () => {
@@ -1340,8 +1444,11 @@ function checkClock(){
 }
 setInterval(checkClock,15000);
 document.addEventListener('visibilitychange',() => {if (!document.hidden)checkClock()});
+window.vxClock=setClock;
 window.vxSwitch = (uid, adapter, records, readOnly = false) => {
   if (modal.open)modal.close();
+  document.querySelector('.zoom')?.close();priorScore=undefined;
+  syncIssue=false;
   cloud = adapter;
   opening = readOnly;
   scope = uid || 'device';
@@ -1354,7 +1461,7 @@ window.vxSwitch = (uid, adapter, records, readOnly = false) => {
     db[k] = v;
     localStorage.setItem(prefix()+k, JSON.stringify(v))
   }
-  day = today();
+  clockDay=day=today();
   query = '';
   accountFilter = '';
   if (!opening)ensure();
@@ -1362,13 +1469,14 @@ window.vxSwitch = (uid, adapter, records, readOnly = false) => {
 };
 window.vxMerge = (uid, records) => {
   if (scope !== uid)return;
-  let changed = false;
+  let changed = syncIssue;syncIssue=false;
   for (const [k, v] of Object.entries(records)){
     if (JSON.stringify(db[k]) === JSON.stringify(v))continue;
     db[k] = v;
     localStorage.setItem(prefix()+k, JSON.stringify(v));
     changed = true;
   }
+  if(opening && db['day~'+today()]){opening=false;day=today();clockDay=day;changed=true}
   if (changed && !modal.open)render();
 };
 window.vxUpdate = (uid, k, v) => {
@@ -1384,6 +1492,157 @@ window.addEventListener('storage', e => {
   }
 });
 if (location.protocol !== 'file:' && 'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch (report);
+const books=['Trading in the Zone','Think and Grow Rich'];
+const tone=s=>s==null?'neutral':s>=90?'emerald':s>=75?'amber':s>=50?'orange':'crimson';
+function countdown(until){
+  const secs=Math.max(0,Math.ceil((until-clockNow())/1000));
+  return [Math.floor(secs/3600),Math.floor(secs/60)%60,secs%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function statusLabel(info,compact=false){
+  const type=info.status.replaceAll(' ','');
+  const label=compact&&type==='CompletedOnTime'?'On time':compact&&type==='CompletedLate'?'Late':info.status;
+  const ticking=info.next&&info.count!==info.done;
+  return '<span class="phase '+type+'">'+label+(ticking?'<small data-until="'+info.next+'">'+(compact?'':!info.active?'Opens in ':type==='GracePeriod'?'Locks in ':'Ends in ')+countdown(info.next)+'</small>':'')+'</span>';
+}
+function routeStrip(r){
+  const next=distances[r.rank+1], name=ranks[r.rank+1];
+  return button(icon('Ship')+'<b>'+ranks[r.rank]+'</b><span>'+r.days*100+' XP</span><progress aria-label="Rank progress" value="'+r.days+'" max="'+(next||r.days)+'"></progress><span>'+(next?next-r.days+' days to '+name:'Voyage complete')+'</span>'+icon('ChevronRight'),'nav','Voyage','route-strip');
+}
+function voyageMap(){
+  if(prefs().progression==='Off')return card('Voyage paused','Change your progression setting to show the map.',button('Settings','settings'));
+  const r=voyage(rawDays(),journal()), p=periods();
+  const coords=[[10,70],[21,33],[33,56],[43,24],[54,66],[67,35],[78,70],[90,22]];
+  const path=coords.map(v=>v.join(',')).join(' ');
+  const route='<div class="ocean"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+path+'"/><polyline class="sailed" points="'+coords.slice(0,r.rank+1).map(v=>v.join(',')).join(' ')+'"/></svg>'+
+    coords.map(([x,y],i)=>'<button data-act="island" data-arg="'+i+'" style="left:'+x+'%;top:'+y+'%" class="island '+(i<=r.rank?'reached':'')+'">'+icon(i===r.rank?'Ship':i<r.rank?'Flag':'LockKeyhole')+'<small>'+ranks[i]+'</small></button>').join('')+'</div>';
+  const passed=p.rows.filter(x=>x.pass), week=offset(today(),-((weekday(today())+6)%7));
+  const medals=[['First watch',p.best>=1],['Seven-day streak',p.best>=7],['Rule keeper',journal().some(t=>t.rules==='Followed'&&!t.flags?.length)],...books.map((b,i)=>[b,db['reading~'+i]?.total>0&&+db['reading~'+i].page>=+db['reading~'+i].total])];
+  return routeStrip(r)+route+card('Captain’s missions',line('Today · reach '+db['day~'+today()].threshold+'%',pct(score(db['day~'+today()])))+line('This week · 5 successful days',passed.filter(x=>x.k>=week).length+' / 5')+line('This month · 20 successful days',passed.filter(x=>x.k.startsWith(today().slice(0,7))).length+' / 20')+'<p>Each qualifying day earns 100 XP once. Ranks use finalized original records that meet the daily threshold without recorded rule or risk violations. Trading profit and manual corrections earn no XP.</p>')+
+    card('Achievements',medals.map(([name,on])=>line(esc(name),on?icon('Trophy')+' Earned':'In progress')).join('')+r.milestones.map((k,i)=>k?line(ranks[i],k):'').join(''));
+}
+function showIsland(i){
+  const r=voyage(rawDays(),journal());
+  if(i<=r.rank && celebrate(ranks[i],r.milestones[i]||'Your voyage begins',2))return;
+  dialog(ranks[i],line('Qualifying days',r.days+' / '+distances[i])+line('Reached',r.milestones[i]||(i?'In progress':'Starting port')));
+}
+function celebrate(title,sub,level){
+  if(document.body.dataset.motion==='minimal'||['Off','Map only'].includes(prefs().progression))return false;
+  document.querySelector('.victory')?.remove();
+  const el=document.createElement('button');el.className='victory';el.setAttribute('aria-label','Dismiss celebration');
+  el.innerHTML=icon(level>1?'Trophy':'Flag')+'<strong>'+esc(title)+'</strong><span>'+esc(sub)+'</span><small>Tap to dismiss</small>';
+  document.body.append(el);el.onclick=()=>el.remove();setTimeout(()=>el.remove(),1800);return true;
+}
+let priorScore,lastPage;
+function animateView(){
+  const full=document.body.dataset.motion==='full', dial=root.querySelector('.dial b');
+  const hero=root.querySelector('.today-view .heading');
+  if(hero&&document.body.dataset.scene==='voyage'&&full&&location.protocol!=='file:'){
+    const video=document.createElement('video');
+    video.muted=true;video.autoplay=true;video.loop=true;video.playsInline=true;video.setAttribute('aria-hidden','true');
+    video.src='/os/wind.mp4';hero.append(video);
+    hero.onpointermove=e=>hero.style.setProperty('--sway',(e.offsetX/hero.clientWidth-0.5)*6+'px');
+  }
+  if(lastPage!==screen&&document.body.dataset.motion!=='minimal')root.querySelector('main').classList.add('enter');
+  lastPage=screen;
+  if(dial){
+    const n=parseInt(dial.textContent),old=priorScore;priorScore=n;
+    if(full&&Number.isFinite(n)&&Number.isFinite(old)&&n!==old){
+      const start=performance.now();
+      const frame=t=>{const f=Math.min(1,(t-start)/360);dial.textContent=Math.round(old+(n-old)*f)+'%';if(f<1&&dial.isConnected)requestAnimationFrame(frame)};
+      requestAnimationFrame(frame);
+    }
+  }
+  if(prefs().progression!=='Off'){
+    const r=voyage(rawDays(),journal()), key=prefix()+'seenRank';
+    const previous=Number(db.seenRank||0);
+    const streakKey='seenStreak',record=periods().best;
+    if(record>=3&&record>(db[streakKey]||0)){
+      db[streakKey]=record;localStorage.setItem(prefix()+streakKey,JSON.stringify(record));
+      if([3,7,14,30,60,100,180,365].includes(record))celebrate('New streak',record+' qualifying days',2);
+    }
+    if(r.rank>previous){localStorage.setItem(key,JSON.stringify(r.rank));db.seenRank=r.rank;celebrate(ranks[r.rank],'Rank unlocked',2)}
+  }
+}
+function completionRates(from){
+  const reports=Object.values(days()).filter(d=>d.key>=from&&d.key<=today()&&d.rules).map(d=>evaluateDay(d));
+  const counts=['onTime','late','missed'].map(k=>reports.reduce((sum,d)=>sum+d[k],0)),total=counts.reduce((s,n)=>s+n,0);
+  return total?counts.map((n,i)=>line(['On time','Grace period','Missed or skipped'][i],n+' · '+pct(100*n/total))).join(''):empty('No resolved tasks in this period.');
+}
+function tradeBreakdown(ts){
+  const s=stats(ts), monday=offset(today(),-((weekday(today())+6)%7));
+  const results=from=>{const a=stats(ts.filter(t=>t.date>=from));return a.count?cash(a.sum):'—'};
+  const reviews=list('pair').filter(p=>ts.some(t=>t.id===p.trade));
+  const accuracy=(a,b)=>average(reviews.filter(p=>p.accuracy!==''&&p.accuracy!=null&&ts.some(t=>t.id===p.trade&&t.date>=a&&t.date<b)).map(p=>({v:+p.accuracy})));
+  return line('Average winner',cash(s.avgWin))+line('Average loss',cash(s.avgLoss))+line('This week in range',results(monday))+line('This month in range',results(today().slice(0,7)+'-01'))+
+    line('Execution accuracy this week',pct(accuracy(monday,offset(today(),1))))+line('Previous week in range',pct(accuracy(offset(monday,-7),monday)))+
+    line('Matched actual R',num(stats(ts.filter(t=>reviews.some(p=>p.trade===t.id))).r))+line('Hypothetical average R',num(average(reviews.map(p=>({v:+p.r})))));
+}
+async function shareReview(el,key){
+  const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=900;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#090f17';ctx.fillRect(0,0,1600,900);
+  ctx.fillStyle='#ffc44d';ctx.font='54px Bangers, sans-serif';ctx.fillText('VALDRÆX   /   Execution review',60,80);
+  const p=db['pair~'+key],t=journal().find(t=>t.id===p.trade);
+  const values=[t&&t.risk>0&&net(t)!=null?num(net(t)/t.risk):'—',num(+p.r)];
+  for(const [i,a] of [...el.querySelectorAll('article')].entries()){
+    const x=60+i*765,img=a.querySelector('img');
+    ctx.fillStyle=i?'#ffc44d':'#4ce3da';ctx.font='bold 30px sans-serif';
+    ctx.fillText((i?'HYPOTHETICAL':'ACTUAL')+'   '+values[i]+' R',x,165);
+    ctx.fillStyle='#fff6df';ctx.fillText(a.querySelector('h3').textContent,x,215,700);
+    if(img){
+      await img.decode();const scale=Math.min(700/img.naturalWidth,495/img.naturalHeight);
+      ctx.drawImage(img,x,250,img.naturalWidth*scale,img.naturalHeight*scale);
+    }else ctx.fillText('No chart',x,450);
+  }
+  ctx.font='26px sans-serif';ctx.fillText('Adherence   '+(t?.rules||'Unrated')+'     /     '+(p.deviation||'No deviation recorded'),60,830,1480);
+  const link=document.createElement('a');link.download='VALDRAEX-review.png';link.href=canvas.toDataURL();link.click();
+}
+function enlarge(img){
+  if(!img.naturalWidth)return;
+  const panel=document.createElement('dialog'),frame=document.createElement('canvas');
+  panel.className='zoom';panel.innerHTML='<button aria-label="Close">×</button><button>Zoom</button><button>Download PNG</button>';
+  frame.width=img.naturalWidth;frame.height=img.naturalHeight;frame.getContext('2d').drawImage(img,0,0);
+  panel.append(frame);document.body.append(panel);
+  panel.querySelector('button').onclick=()=>panel.close();panel.querySelector('button+button').onclick=()=>frame.classList.toggle('native');
+  panel.lastElementChild.previousElementSibling.onclick=()=>{
+    const link=document.createElement('a');link.href=frame.toDataURL();link.download='VALDRAEX-chart.png';link.click()
+  };
+  panel.onclose=()=>panel.remove();panel.showModal();
+}
+document.addEventListener('click',e=>{if(e.target.matches('img.preview'))enlarge(e.target)});
+document.addEventListener('keydown',e=>{if(e.target.matches('img.preview')&&e.key==='Enter')enlarge(e.target)});
+modal.addEventListener('dragover',e=>{if(e.target.closest('label')?.querySelector('input[type=file]'))e.preventDefault()});
+modal.addEventListener('drop',e=>{
+  const input=e.target.closest('label')?.querySelector('input[type=file]');
+  if(!input)return;
+  e.preventDefault();
+  if(e.dataTransfer.files.length!==1)return notice('Drop one image at a time.');
+  input.files=e.dataTransfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+});
+modal.addEventListener('change',e=>{
+  const input=e.target,file=input.files?.[0];if(!file)return;
+  input.parentNode.querySelector('img')?.remove();
+  if(file.size>5242880||!['image/png','image/webp','image/jpeg'].includes(file.type)){input.value='';notice('Choose a PNG, WebP or JPEG up to 5 MB.');return}
+  const img=document.createElement('img'),u=URL.createObjectURL(file);img.className='preview';img.tabIndex=0;img.alt='Selected image';
+  img.onload=img.onerror=()=>URL.revokeObjectURL(u);img.src=u;input.parentNode.append(img);
+});
+document.addEventListener('pointerdown',e=>{
+  if(document.body.dataset.motion!=='full'||!e.target.closest('button,summary,input[type=checkbox]'))return;
+  const spark=document.createElement('i');spark.className='ripple';spark.style.left=e.clientX+'px';spark.style.top=e.clientY+'px';
+  document.body.append(spark);setTimeout(()=>spark.remove(),420);
+});
+setInterval(()=>{
+  if(document.hidden||opening)return;
+  const video=root.querySelector('video');
+  if(video){if(video.getBoundingClientRect().bottom<0)video.pause();else if(video.paused)video.play().catch(()=>{})}
+  let expired=false;
+  for(const el of root.querySelectorAll('[data-until]')){
+    const ms=Number(el.dataset.until);
+    if(clockNow()>=ms)expired=true;
+    else el.textContent=el.textContent.replace(/\d+:\d+:\d+$/,countdown(ms));
+  }
+  if(expired&&!modal.open&&!root.querySelector('input:focus,select:focus'))render();
+},1000);
+
 window.addEventListener('vx-auth-ready', render);
 window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();

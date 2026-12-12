@@ -66,6 +66,7 @@ export function connectSupabase() {
     viewReady = false;
     window.vxAuthenticated = Boolean(uid);
     if (!uid) {
+      window.vxClock?.();
       window.vxSwitch?.(null, null);
       return;
     }
@@ -81,14 +82,25 @@ export function connectSupabase() {
     const objectPath = (key: string) => uid + '/' + key;
     let write: Promise<void> | undefined;
     let changes = 0;
+    async function voyage(cmd:Row = {}) {
+      const {data,error} = await client.rpc('voyage_sync',{cmd});
+      if (error) throw error;
+      if (!current()) throw Error('Session changed.');
+      window.vxClock?.(data.ms);
+      return data.records as Record<string, WorkspaceValue>;
+    }
 
     function flush(): Promise<void> {
       if (write) return write;
       write = (async () => {
         for (const {storageKey, item} of pending()) {
           if (!current() || !item) return;
-          const {error} = await client.rpc('valdraex_save', {k: item.key, patch: item.patch});
-          if (error) throw error;
+          if (item.key.startsWith('day~')) {
+            await voyage({date:item.key.slice(4),notes:item.patch});
+          } else {
+            const {error} = await client.rpc('valdraex_save', {k: item.key, patch: item.patch});
+            if (error) throw error;
+          }
           localStorage.removeItem(storageKey);
         }
       })().finally(() => { write = undefined });
@@ -96,6 +108,13 @@ export function connectSupabase() {
     }
 
     const adapter: WorkspaceAdapter = {
+      refresh: () => reconnect(),
+      async recordTask(date,task,value) {
+        if (!current() || !navigator.onLine) throw Error('Connect to record a verified completion.');
+        const records = await voyage({date,task,value});
+        changes++;
+        window.vxMerge?.(owner, records);
+      },
       async save(key, value, previous) {
         if (!current()) throw Error('This account session has ended.');
         const patch = recordPatch(key, value, previous, () => null);
@@ -125,7 +144,7 @@ export function connectSupabase() {
     };
 
     // Show the authenticated account's cached records immediately when they exist.
-    window.vxSwitch?.(uid, adapter, undefined, localStorage.getItem('valdraex.v1.' + uid + '.prefs') === null);
+    window.vxSwitch?.(uid, adapter, undefined, true);
     let refreshing = false;
     let again = false;
     async function refresh() {
@@ -133,6 +152,7 @@ export function connectSupabase() {
       if (refreshing) { again = true; return }
       refreshing = true;
       try {
+        await voyage();
         await flush();
         const checkpoint = changes;
         let after = '';
@@ -158,8 +178,8 @@ export function connectSupabase() {
         } else {
           window.vxMerge?.(owner, records);
         }
-      } catch {
-        if (current()) report('Cloud workspace is unavailable. Sync will retry.');
+      } catch (error) {
+        if (current()) report('Cloud sync paused. '+(error instanceof Error ? error.message : 'Retrying automatically.'));
       } finally {
         refreshing = false;
         if (again) { again = false; void refresh() }
@@ -201,5 +221,6 @@ export function connectSupabase() {
     delete window.vxAuthMethod;
     delete window.vxAuthenticated;
     delete window.vxAuthMode;
+    window.vxClock?.();
   };
 }

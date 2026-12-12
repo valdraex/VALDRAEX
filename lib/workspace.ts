@@ -1,6 +1,8 @@
 import type {WorkspaceValue} from './records';
 
 export type WorkspaceAdapter = {
+  recordTask?: (date:string,task:string,value:string) => Promise<void>;
+  refresh?: () => void;
   save: (key: string, value: WorkspaceValue, previous?: WorkspaceValue) => Promise<void>;
   imagePut: (key: string, file: Blob) => Promise<unknown>;
   imageGet: (key: string) => Promise<Blob>;
@@ -14,6 +16,7 @@ export type WorkspaceCredentials = {
 
 declare global {
   interface Window {
+    vxClock?: (ms?:number) => void;
     vxAuth?: (credentials?: WorkspaceCredentials) => Promise<unknown>;
     vxAuthMethod?: 'email' | 'google';
     vxAuthMode?: WorkspaceCredentials['mode'];

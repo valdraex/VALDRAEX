@@ -52,7 +52,12 @@ try{
   };
   const click = async(act, arg) => {
     await js("document.querySelector("+JSON.stringify('[data-act="'+act+'"]'+(arg == null ? '': '[data-arg="'+arg+'"]'))+").click()");
-    if (['nav','group','desk'].includes(act))await delay(130);
+    if (['nav','group','desk','openDate'].includes(act)){
+      const page=act==='openDate'?'Calendar':act==='group'?'Protocols':act==='desk'?'Trading':arg;
+      for(let i=0;i<50&&await js("document.body.dataset.page")!==page;i++)await delay(35);
+      assert.equal(await js("document.body.dataset.page"),page,JSON.stringify(errors));
+      await delay(80);
+    }
   };
   const form = async values => {
     await js("Object.entries("+JSON.stringify(values)+").forEach(([k,v])=>document.querySelector('dialog form').elements[k].value=v);document.querySelector('dialog form').requestSubmit()");
@@ -65,14 +70,16 @@ try{
   await cmd('Page.addScriptToEvaluateOnNewDocument', {source: "const RealDate=Date;window.__qaNow=RealDate.parse('2026-12-11T13:00Z');window.Date=class extends RealDate {constructor(...a){super(...(a.length?a:[window.__qaNow]))}static now(){return window.__qaNow}};const nativeInterval=window.setInterval;window.setInterval=(fn,delay,...rest)=>nativeInterval(fn,delay===15000?80:delay,...rest)"});
   await cmd('Page.navigate', {url: 'http://127.0.0.1:4187/os/index.html'});
   for (let i = 0;i<60 && !await js("!!document.querySelector('h1')");i++)await delay(100);
-  assert.equal(await js("document.querySelector('h1').textContent"), 'Good evening');
-  assert.equal(await js("document.body.dataset.scene"), 'alpenglow');
+  assert.equal(await js("document.querySelector('h1').textContent"), 'Good evening, Captain');
+  assert.equal(await js("document.body.dataset.scene"), 'voyage');
   for (const scene of ['ridges','waikato','chamonix','stars','auto']){
     await click('scene');
     await js(`document.querySelector('dialog button[data-scene="${scene}"]').click()`);
     assert.equal(await js("document.body.dataset.scene"),scene==='auto'?'alpenglow':scene);
     assert.ok(await js("getComputedStyle(document.body,'::before').backgroundImage.includes(document.body.dataset.scene+'.webp')"));
   }
+  await click('scene');
+  await js("document.querySelector('dialog button[data-scene=voyage]').click()");
   await click('collapse');
   assert.ok(await js("document.body.classList.contains('slim')"));
   await click('collapse');
@@ -110,9 +117,15 @@ try{
   await js("window.__qaNow=Date.parse('2026-12-11T13:06:00Z')");
   await delay(200);
   assert.equal(await js("document.querySelectorAll('#reminderBanner .reminder-banner').length"),0,'quiet hours suppress queued alerts');
+  await click('openDate','2026-12-11');
+  assert.equal(await js("document.body.dataset.page"),'Calendar');
+  await click('nav','Home');
   await click('group', 'Morning');
-  await click('check', '0-0');
-  assert.equal(await js("document.querySelector('[data-state=\"0-0\"]').value"), 'Done');
+  assert.ok(await js("!document.querySelector('[data-act=check][data-arg=\"0-0\"]')"));
+  await click('nav','Home');
+  await click('group','Evening Reset');
+  await click('check','2-0');
+  assert.ok(await js("document.querySelector('.task.late')?.innerText.includes('Yoga')"));
   await click('nav', 'Home');
   await click('reflect');
   await form({note: 'Weekly review', book: 'Trading in the Zone', pages: '45'});
@@ -125,6 +138,9 @@ try{
   assert.ok(await js("document.querySelector('#tradeRows').innerText.includes('NAS100')"));
   await click('trade', await js("document.querySelector('#tradeRows button').dataset.arg"));
   assert.ok(await js("!!document.querySelector('img.preview')"));
+  await js("document.querySelector('img.preview').decode().then(()=>document.querySelector('img.preview').click())");
+  assert.ok(await js("document.querySelector('.zoom').open"));
+  await js("document.querySelector('.zoom button').click()");
   await form({pnl: 4});
   await click('section', 'Execution review');
   await click('pair');
@@ -155,14 +171,23 @@ try{
   await form({duration: 30, weight: 70.5, hydration: 2.4, sleep: 8, exercises: 'Squat 3 × 8'});
   assert.ok(await js("document.body.innerText.includes('70.5 kg')"));
   await click('nav','Profile');
+  await click('reading','0');
+  await form({page:15,total:100});
+  assert.ok(await js("document.body.innerText.includes('Page 15')"));
+  await click('nav','Voyage');
+  assert.equal(await js("document.querySelectorAll('.island').length"),8);
+  await click('island','7');
+  assert.ok(await js("document.querySelector('dialog').innerText.includes('180')"));
+  await js("document.querySelector('#close').click()");
+  await click('nav','Profile');
   await click('dashboard');
   await js("document.querySelector('input[data-home-key=consistency]').click();document.querySelector('dialog form').requestSubmit()");
   await delay(120);
   await click('nav','Home');
   assert.ok(await js("!document.querySelector('[data-module=consistency]')"));
-  for (const width of [768, 1024, 375, 390, 430]){
+  for (const width of [768, 1024, 320, 375, 390, 430]){
     await cmd('Emulation.setDeviceMetricsOverride', {width, height: 844, deviceScaleFactor: 1, mobile: true});
-    for (const n of ['Home', 'Protocols', 'Trading', 'Calendar', 'Analytics', 'Journal', 'Fitness', 'Profile']){
+    for (const n of ['Home', 'Protocols', 'Trading', 'Calendar', 'Analytics', 'Journal', 'Fitness', 'Profile','Voyage']){
       await click('nav', n);
       assert.ok(await js("document.documentElement.scrollWidth<=innerWidth"), n+' at '+width+'px')
     }
@@ -180,7 +205,7 @@ try{
   await click('template');
   await js("document.querySelector('#addTask').click();document.querySelector('.editor:last-child [data-name]').value='Review study notes'");
   await form({weight: 30});
-  assert.ok(await js("document.body.textContent.includes('Review study notes')"));
+  assert.ok(await js("JSON.parse(localStorage.getItem('valdraex.v1.device.template'))[0].tasks.some(t=>t.name==='Review study notes')"));
   await click('nav', 'Home');
   await click('settings');
   await form({theme: 'Light', threshold: 85});
@@ -197,8 +222,8 @@ try{
   await cmd('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0});
   await cmd('Page.reload');
   await delay(700);
-  assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening');
-  assert.ok(await js("document.querySelector('nav .ico') && document.querySelector('.crystal-art')"));
+  assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening, Captain');
+  assert.ok(await js("document.querySelector('nav .ico') && document.querySelector('.dial')"));
   assert.ok(await js("caches.match('/os/alpenglow.webp').then(r => !!r?.ok)"));
   await js("window.__qaNow=Date.parse('2026-12-12T13:00Z')");
   for (let i = 0;i<40 && !await js("document.querySelector('.scorebox').textContent.includes('0%')");i++)await delay(100);
@@ -213,11 +238,24 @@ try{
   await click('datedProtocol');
   assert.ok(await js("document.body.textContent.includes('Weekly review')"));
   assert.equal(await js("document.querySelectorAll('[data-state]').length"), 0);
+  await click('correct');
+  await form({task:'0-0',value:'Done',reason:'Confirmed from my log'});
+  assert.ok(await js("document.body.innerText.includes('Adjusted score')"));
+  await click('nav','Trading');
+  await click('section','Trades');
+  await js("window.confirm=()=>false");
+  await click('deleteTrade');
+  assert.ok(await js("document.querySelector('#tradeRows').innerText.includes('NAS100')"));
+  await js("window.confirm=()=>true");
+  await click('deleteTrade');
+  assert.ok(await js("!document.querySelector('#tradeRows').innerText.includes('NAS100')"));
+  await click('restoreTrade');
+  assert.ok(await js("document.querySelector('#tradeRows').innerText.includes('NAS100')"));
   if (process.argv[2]) {
     await cmd('Page.navigate', {url:pathToFileURL(path.resolve(process.argv[2])).href});
-    for (let i=0;i<50 && !await js("document.querySelector('h1')?.textContent === 'Good evening'");i++) await delay(100);
-    assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening');
-    assert.ok(await js("getComputedStyle(document.body,'::before').backgroundImage.includes('data:image/webp;base64,')"));
+    for (let i=0;i<50 && !await js("document.querySelector('h1')?.textContent === 'Good evening, Captain'");i++) await delay(100);
+    assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening, Captain');
+    assert.ok(await js("getComputedStyle(document.querySelector('.today-view .heading'),'::before').backgroundImage.includes('data:image/webp;base64,')"));
     await click('scene');
     await js("document.querySelector('dialog button[data-scene=stars]').click()");
     await click('reminders');
@@ -225,14 +263,14 @@ try{
     await js("document.querySelector('[data-alert-test]').click()");
     assert.ok(await js("document.querySelector('#reminderBanner').innerText.includes('Test reminder')"));
     await js("document.querySelector('#reminderBanner button').click()");
-    await click('group','Morning');
-    await click('check','0-0');
-    assert.equal(await js("document.querySelector('[data-state=\"0-0\"]').value"),'Done');
+    await click('group','Evening Reset');
+    await click('check','2-0');
+    assert.ok(await js("document.querySelector('.task.late')?.innerText.includes('Yoga')"));
     await cmd('Page.reload');
     await delay(400);
     assert.equal(await js("document.body.dataset.scene"),'stars');
-    await click('group','Morning');
-    assert.equal(await js("document.querySelector('[data-state=\"0-0\"]').value"),'Done');
+    await click('group','Evening Reset');
+    assert.ok(await js("document.querySelector('.task.late')?.innerText.includes('Yoga')"));
   }
   assert.deepEqual(errors, []);
   console.log('Desktop and mobile workflows passed.');
@@ -243,3 +281,5 @@ try{
   await delay(300);
   await rm(profile, {recursive: true, force: true, maxRetries: 3, retryDelay: 100}).catch (() => {})
 }
+
+

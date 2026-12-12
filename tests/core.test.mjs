@@ -48,3 +48,50 @@ test('fees, open trades, realized drawdown and limits', () => {
   assert.equal(stats([]).win, null);
   assert.equal(stats([]).pf, null)
 })
+
+import {timedDay,evaluateGroup,evaluateDay,windowFor,recordTask,adjusted,voyage,net} from '../public/os/core.mjs';
+const scheduled=rules=>timedDay('2026-12-11',template().slice(0,1),80,rules);
+test('deadlines use half-open windows and immutable completion timestamps',()=>{
+  const d=scheduled({}),g=d.groups[0],{start,end,lock}=windowFor(g,d.key);
+  assert.throws(()=>recordTask(d,'0-0','Done',start-1));
+  assert.equal(score(d,start),null);
+  const n=recordTask(d,'0-0','Done',start);
+  assert.equal(score(n,start),100);
+  assert.throws(()=>recordTask(n,'0-0','Skipped',end));
+  const m=recordTask(n,'0-1','Done',end);
+  assert.equal(evaluateGroup(m,g,end).status,'Grace Period');
+  assert.equal(evaluateDay(m,lock).missed,12);
+  assert.equal(score(m,lock),12.5);
+  assert.throws(()=>recordTask(n,'0-1','Done',lock));
+  assert.equal(evaluateDay(m,lock).final,true);
+});
+test('daily denominator, skips, corrections and rest days',()=>{
+  const d=scheduled({daily:true}),{end,lock}=windowFor(d.groups[0],d.key);
+  const n=recordTask(recordTask(d,'0-0','Done',end),'0-1','Skipped',end);
+  assert.equal(score(n,end),7.142857);
+  assert.equal(score(adjusted(n,[{task:'0-1',value:'Done'}]),lock),14.285714);
+  assert.equal(n.states['0-1'],'Skipped');
+  assert.equal(score({...n,kind:'Rest'},lock),null);
+  assert.equal(evaluateDay(n,lock).late,1);
+});
+test('weights, rank deduplication, violations and custom night overlap',()=>{
+  const d=scheduled({weighted:true,daily:true});
+  d.groups[0].tasks[0].weight=13;
+  d.states['0-0']='Done';
+  assert.equal(score(d),50);
+  d.threshold=50;
+  assert.equal(voyage({[d.key]:d},[],Date.parse('2027-01-01')).days,1);
+  assert.equal(voyage({[d.key]:d},[{date:d.key,rules:'Violated'}],Date.parse('2027-01-01')).days,0);
+  const r=template();r[5].end='12:00';
+  const adjustedNight=timedDay(d.key,r,80,{}).groups.at(-1);
+  assert.equal(istTime(new Date(adjustedNight.opens)),'22:30');
+});
+test('profit, loss and account isolation include slippage once',()=>{
+  const t={date:'2026-12-11',time:'19:45',account:'a',pnl:25,fees:1,slippage:2};
+  assert.equal(net(t),22);
+  const other={...t,account:'b',pnl:-3};
+  assert.equal(stats([t,other]).avgWin,22);
+  assert.equal(stats([t,other]).avgLoss,-6);
+  assert.equal(risk({id:'a',daily:1,size:1000},[t,other],t.date).left,10);
+});
+

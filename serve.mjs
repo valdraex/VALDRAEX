@@ -19,6 +19,7 @@ http.createServer(async(req, res) => {
       '.mjs': 'text/javascript',
       '.js': 'text/javascript',
       '.css': 'text/css',
+      '.woff2':'font/woff2', '.mp4':'video/mp4',
       '.png': 'image/png',
       '.webp': 'image/webp',
       '.svg': 'image/svg+xml',
@@ -33,3 +34,4 @@ http.createServer(async(req, res) => {
   console.log('VALDRÆX at '+url);
   if (process.argv.includes('--open') && process.platform === 'win32')spawn('explorer.exe', [url], {windowsHide: true, detached: true, stdio: 'ignore'}).unref()
 })
+

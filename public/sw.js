@@ -1,6 +1,6 @@
-const cacheName = 'valdraex-app-v6';
+const cacheName = 'valdraex-app-v7';
 const shell = ['index.html', 'style.css', 'ui.mjs', 'core.mjs', 'icons.mjs', 'icon.svg',
-  'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'discipline-crystal.webp',
+  'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'bangers.woff2','inter.woff2','wave720.webp',
   'alpenglow.webp', 'waikato.webp', 'ridges.webp', 'stars.webp', 'chamonix.webp'].map(x => '/os/'+x);
 self.addEventListener('install', e => e.waitUntil(caches.open(cacheName).then(c => c.addAll(shell))));
 self.addEventListener('activate', e => e.waitUntil((async() => {
@@ -32,7 +32,7 @@ self.addEventListener('fetch', e => {
     })());
     return
   }
-  if (shell.includes(url.pathname) || url.pathname.startsWith('/_next/static/'))e.respondWith((async() => {
+  if (url.pathname === "/os/wave1560.webp" || shell.includes(url.pathname) || url.pathname.startsWith('/_next/static/'))e.respondWith((async() => {
     const c = await caches.open(cacheName);
     try{
       const r = await fetch(req);
@@ -44,3 +44,4 @@ self.addEventListener('fetch', e => {
     }
   })())
 });
+
