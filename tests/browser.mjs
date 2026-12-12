@@ -71,7 +71,35 @@ try{
   await cmd('Page.navigate', {url: 'http://127.0.0.1:4187/os/index.html'});
   for (let i = 0;i<60 && !await js("!!document.querySelector('h1')");i++)await delay(100);
   assert.equal(await js("document.querySelector('h1').textContent"), 'Good evening, Captain');
-  assert.equal(await js("document.body.dataset.scene"), 'voyage');
+  assert.equal(await js("document.body.dataset.scene"), 'dawn');
+  assert.ok(await js("document.querySelector('#cover').open"));
+  async function coverShot(tag){
+    if(!process.env.VALDRAEX_PREVIEW)return;
+    await js("document.fonts.ready.then(()=>true)");
+    await delay(1150);
+    const shot=await cmd('Page.captureScreenshot',{format:'png'});
+    await writeFile(path.join(path.dirname(process.env.VALDRAEX_PREVIEW),'pirate-'+tag+'.png'),Buffer.from(shot.data,'base64'));
+  }
+  await coverShot('cover');
+  for(const width of [320,390,768,1440]){
+    await cmd('Emulation.setDeviceMetricsOverride',{width,height:width===320?568:width===1440?900:844,deviceScaleFactor:1,mobile:width<1000});
+    await delay(80);
+    assert.ok(await js("document.querySelector('#cover').scrollWidth<=innerWidth && document.querySelector('.embark').getBoundingClientRect().bottom<document.querySelector('.frames').getBoundingClientRect().top"),'Cover at '+width);
+    if(width===390)await coverShot('cover-mobile');
+  }
+  await js("document.querySelector('[data-frame=\"1\"]').click()");
+  await delay(650);
+  assert.ok(await js("document.querySelector('#cover video')?.currentTime>0"),'Zoro motion playback');
+  await js("document.querySelector('[data-pause]').click()");
+  assert.ok(await js("document.querySelector('#cover video').paused"));
+  await js("document.querySelector('[data-frame=\"2\"]').click()");
+  assert.ok(await js("document.querySelector('.cover-art.crew') && !document.querySelector('#cover video')"));
+  await js("document.querySelector('.embark').click()");
+  await click('scene');
+  await js("document.querySelector('[data-replay]').click()");
+  assert.ok(await js("document.querySelector('#cover').open"));
+  await js("document.querySelector('.embark').click()");
+  assert.ok(await js("!document.querySelector('#cover')"));
   for (const scene of ['ridges','waikato','chamonix','stars','auto']){
     await click('scene');
     await js(`document.querySelector('dialog button[data-scene="${scene}"]').click()`);
@@ -79,7 +107,7 @@ try{
     assert.ok(await js("getComputedStyle(document.body,'::before').backgroundImage.includes(document.body.dataset.scene+'.webp')"));
   }
   await click('scene');
-  await js("document.querySelector('dialog button[data-scene=voyage]').click()");
+  await js("document.querySelector('dialog button[data-scene=dawn]').click()");
   await click('collapse');
   assert.ok(await js("document.body.classList.contains('slim')"));
   await click('collapse');
@@ -200,6 +228,7 @@ try{
   }
   await cmd('Page.reload');
   await delay(650);
+  assert.ok(await js("!document.querySelector('#cover')"));
   assert.ok(await js("document.body.innerText.includes('Read book')"));
   await click('nav', 'Protocols');
   await click('template');
@@ -255,6 +284,8 @@ try{
     await cmd('Page.navigate', {url:pathToFileURL(path.resolve(process.argv[2])).href});
     for (let i=0;i<50 && !await js("document.querySelector('h1')?.textContent === 'Good evening, Captain'");i++) await delay(100);
     assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening, Captain');
+    assert.ok(await js("document.querySelector('#cover')?.open"));
+    await js("document.querySelector('.embark').click()");
     assert.ok(await js("getComputedStyle(document.querySelector('.today-view .heading'),'::before').backgroundImage.includes('data:image/webp;base64,')"));
     await click('scene');
     await js("document.querySelector('dialog button[data-scene=stars]').click()");

@@ -125,10 +125,10 @@ function phase(){
   if (hour >= 17 && hour < 21)return 'evening';
   return 'night';
 }
-const scenes = {voyage:'Grand voyage',auto:'Time of day', alpenglow:'Alpenglow', waikato:'Waikato', chamonix:'Chamonix', ridges:'Twilight', stars:'Starlight'};
+const scenes = {dawn:'Gear Five',zoro:'Zoro',crew:'Straw Hats',voyage:'Grand voyage',auto:'Time of day', alpenglow:'Alpenglow', waikato:'Waikato', chamonix:'Chamonix', ridges:'Twilight', stars:'Starlight'};
 function updateScene(){
   const current = phase();
-  const choice = prefs().scene || 'voyage';
+  const choice = prefs().scene || 'dawn';
   const scene = choice === 'auto'
     ? {morning:'waikato', afternoon:'chamonix', evening:'alpenglow', night:'stars'}[current] : choice;
   if (document.body.dataset.scene !== scene)document.body.dataset.scene = scene;
@@ -137,10 +137,11 @@ function updateScene(){
   if (hello && hello.textContent !== greeting)hello.textContent = greeting;
 }
 function chooseScene(){
-  dialog('Choose a landscape', '<div class="scene-grid">'+Object.entries(scenes).map(([key,name]) =>
-    '<button type="button" data-scene="'+key+'" aria-pressed="'+((prefs().scene || 'voyage') === key)+'">'+
+  dialog('Backgrounds', '<div class="scene-grid">'+Object.entries(scenes).map(([key,name]) =>
+    '<button type="button" data-scene="'+key+'" aria-pressed="'+((prefs().scene || 'dawn') === key)+'">'+
     (key === 'auto' ? icon('Sunset') : '')+name+icon('Check')+'</button>').join('')+'</div>'+
-    '<small>Time of day changes the landscape automatically using India time.</small>', null, () => {
+    '<button type="button" data-replay>Replay welcome screen</button><small>Time of day follows India time.</small>', null, () => {
+      modal.querySelector('[data-replay]').onclick=()=>{modal.close();showCover()};
       modal.querySelector('.scene-grid').onclick = e => {
         const choice = e.target.closest('button');
         if (!choice)return;
@@ -447,7 +448,7 @@ function render(){
   const homeScreen = screen === 'Home';
   const round = (glyph, action, label, cls = '') => '<button class="round glass-button '+cls+'" aria-label="'+label+'" title="'+label+'" data-act="'+action+'">'+icon(glyph)+'</button>';
   const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+navLabel(n)+'" '+
-    (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+navLabel(n)+'</span></button>';
+    (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+(n==='Trading'?'Trading<span class="nav-detail"> journal</span>':navLabel(n))+'</span></button>';
   const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile,Voyage:voyageMap};
   root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>PIRATE KING EDITION</small></div></div><nav aria-label="Workspace">'+
     '<small>Captain’s log</small>'+navs.map(navButton).join('')+'<small>Activity</small>'+extraNavs.map(navButton).join('')+
@@ -462,7 +463,7 @@ function render(){
     '<time id="clock">'+
     istTime(new Date(clockNow()))+
     ' IST</time>'+
-    round('Images','scene','Choose a landscape')+
+    round('Images','scene','Backgrounds')+
     round('Bell','reminders',prefs().alertsEnabled === false ? 'Reminders paused' : 'Reminders',prefs().alertsEnabled === false ? '' : 'reminders-active')+
     round('Gear','settings','Settings','mobileSettings')+
     '</div></div><div class="heading"><div><span class="chapter">'+icon('Anchor')+' '+(homeScreen?'Captain’s headquarters':'Chapter '+String([...navs,...extraNavs].indexOf(screen)+1).padStart(2,'0'))+'</span><h1'+(homeScreen ? ' id="greeting"' : '')+'>'+(
@@ -1258,15 +1259,7 @@ root.addEventListener('click', e => {
       case 'scene':
         chooseScene();
         break;
-      case 'login':
-        if(!localStorage.getItem('vx-intro')&&document.body.dataset.motion!=='minimal'){
-          localStorage.setItem('vx-intro','1');
-          dialog('VALDRÆX','<div class="intro">'+icon('Ship')+'<h1>Set sail</h1><p>Discipline. Consistency. Freedom.</p><button type="button">Skip intro</button></div>',null,()=>{
-            const panel=modal.querySelector('.intro'),next=()=>{if(panel.isConnected&&modal.open)authDialog('Sign in')};
-            panel.querySelector('button').onclick=next;setTimeout(next,1400);
-          });
-        }else authDialog('Sign in');
-        break;
+      case 'login':authDialog('Sign in');break;
       case 'futureRest':
         if(k>today())dialog('Plan '+k,sel('kind','Schedule',['Scheduled','Rest','Market holiday'],db['schedule~'+k]?.kind),v=>put('schedule~'+k,v))
         break;
@@ -1465,7 +1458,8 @@ window.vxSwitch = (uid, adapter, records, readOnly = false) => {
   query = '';
   accountFilter = '';
   if (!opening)ensure();
-  render()
+  render();
+  window.dispatchEvent(new Event('vx-cover-session'));
 };
 window.vxMerge = (uid, records) => {
   if (scope !== uid)return;
@@ -1580,7 +1574,7 @@ function tradeBreakdown(ts){
 async function shareReview(el,key){
   const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=900;
   const ctx=canvas.getContext('2d');ctx.fillStyle='#090f17';ctx.fillRect(0,0,1600,900);
-  ctx.fillStyle='#ffc44d';ctx.font='54px Bangers, sans-serif';ctx.fillText('VALDRÆX   /   Execution review',60,80);
+  ctx.fillStyle='#ffc44d';ctx.font='700 48px Cinzel, serif';ctx.fillText('VALDRÆX   /   Execution review',60,80);
   const p=db['pair~'+key],t=journal().find(t=>t.id===p.trade);
   const values=[t&&t.risk>0&&net(t)!=null?num(net(t)/t.risk):'—',num(+p.r)];
   for(const [i,a] of [...el.querySelectorAll('article')].entries()){
@@ -1633,7 +1627,7 @@ document.addEventListener('pointerdown',e=>{
 setInterval(()=>{
   if(document.hidden||opening)return;
   const video=root.querySelector('video');
-  if(video){if(video.getBoundingClientRect().bottom<0)video.pause();else if(video.paused)video.play().catch(()=>{})}
+  if(video){if(document.getElementById('cover')||video.getBoundingClientRect().bottom<0)video.pause();else if(video.paused)video.play().catch(()=>{})}
   let expired=false;
   for(const el of root.querySelectorAll('[data-until]')){
     const ms=Number(el.dataset.until);
@@ -1643,7 +1637,91 @@ setInterval(()=>{
   if(expired&&!modal.open&&!root.querySelector('input:focus,select:focus'))render();
 },1000);
 
+// First-visit cover. Keep the workspace and authentication lifecycle independent.
+const covers=['dawn','zoro','crew'];
+const coverKey='valdraex.cover.v1';
+function showCover(){
+  if(document.getElementById('cover')||window.vxAuthMode)return;
+  const el=document.createElement('dialog');
+  el.id='cover';
+  el.setAttribute('aria-labelledby','cover-title');
+  el.innerHTML='<div class="front">'+
+    '<div class="cover-art" aria-hidden="true"></div><div class="glints" aria-hidden="true">'+
+    Array.from({length:17},(_,i)=>'<i style="--left:'+((i*37)%100)+'%;--wait:-'+(i*.8)+'s;--speed:'+(6+i%5)+'s"></i>').join('')+'</div>'+
+    '<div class="mast"><span><img alt="" src="/os/icon.svg">Discipline &amp; Trading OS</span>'+
+    '<button type="button" data-sign hidden>Sign in '+icon('Profile')+'</button></div>'+
+    '<div class="cover-copy"><div class="edition">Pirate King Edition</div>'+
+    '<h1 id="cover-title">VALDRÆX</h1><p>Discipline. Consistency. Freedom.</p>'+
+    '<button type="button" class="embark" autofocus>Enter dashboard '+icon('Arrow')+'</button></div>'+
+    '<div class="cover-foot"><div class="frame-label" aria-live="polite"></div>'+
+    '<div class="frames" role="group" aria-label="Cover artwork">'+covers.map((key,i)=>'<button type="button" aria-label="'+scenes[key]+'" data-frame="'+i+'" class="frame '+key+'"></button>').join('')+'</div>'+
+    '<button type="button" data-pause></button></div></div>';
+  document.body.append(el);
+  const stage=el.querySelector('.cover-art'), pause=el.querySelector('[data-pause]'),login=el.querySelector('[data-sign]');
+  const media=matchMedia('(prefers-reduced-motion: reduce)');
+  let position=Math.max(0,covers.indexOf(prefs().scene)),paused=document.body.dataset.motion==='minimal'||navigator.connection?.saveData===true;
+  function syncLogin(){login.hidden=!window.vxAuth||window.vxAuthMethod!=='email'||window.vxAuthenticated||opening}
+  function motion(){
+    el.classList.toggle('still',paused);
+    pause.innerHTML=(paused?'▶':'Ⅱ')+'<span>'+(paused?'Play':'Pause')+' motion</span>';
+    pause.setAttribute('aria-label',paused?'Play motion':'Pause motion');
+    if(covers[position]!=='zoro')return;
+    let video=stage.querySelector('video');
+    if(document.hidden||paused){video?.pause();return}
+    if(!video){
+      video=document.createElement('video');
+      video.muted=true;video.loop=true;video.playsInline=true;
+      video.src='/os/zoro.mp4';
+      stage.append(video);
+    }
+    video.play().catch(()=>{if(!paused&&el.open&&video.isConnected&&!document.hidden){paused=true;motion()}});
+  }
+  function paint(i){
+    position=(i+covers.length)%covers.length;
+    const key=covers[position];
+    stage.querySelector('video')?.pause();
+    stage.replaceChildren();
+    stage.className='cover-art '+key;
+    el.querySelectorAll('[data-frame]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.frame===position)));
+    el.querySelector('.frame-label').innerHTML='<b>0'+(position+1)+'</b><i></i>'+scenes[key];
+    if(!paused&&stage.animate)stage.animate([{opacity:.3,transform:'scale(1.04)'},{opacity:1,transform:'none'}],{duration:520,easing:'ease-out'});
+    motion();
+  }
+  function finish(){
+    localStorage.setItem(coverKey,'seen');
+    el.close();
+    destroy();
+  }
+  function destroy(){
+    stage.querySelector('video')?.pause();
+    window.removeEventListener('vx-auth-ready',syncLogin);
+    window.removeEventListener('vx-recover',finish);
+    window.removeEventListener('vx-cover-session',syncLogin);
+    document.removeEventListener('visibilitychange',motion);
+    media.removeEventListener('change',reduce);
+    el.remove();
+  }
+  function reduce(){if(media.matches){paused=true;motion()}}
+  el.oncancel=e=>{e.preventDefault();finish()};
+  el.querySelector('.embark').onclick=finish;
+  login.onclick=()=>{finish();authDialog('Sign in')};
+  pause.onclick=()=>{paused=!paused;motion()};
+  el.querySelectorAll('[data-frame]').forEach(b=>b.onclick=()=>paint(+b.dataset.frame));
+  el.onkeydown=e=>{
+    if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();paint(position+(e.key==='ArrowLeft'?-1:1))}
+  };
+  let x=0;
+  stage.ontouchstart=e=>{x=e.touches[0].clientX};
+  stage.ontouchend=e=>{const dx=e.changedTouches[0].clientX-x;if(Math.abs(dx)>48)paint(position-Math.sign(dx))};
+  window.addEventListener('vx-auth-ready',syncLogin);
+  window.addEventListener('vx-recover',finish);
+  window.addEventListener('vx-cover-session',syncLogin);
+  document.addEventListener('visibilitychange',motion);
+  media.addEventListener('change',reduce);
+  syncLogin();el.showModal();paint(position);
+}
 window.addEventListener('vx-auth-ready', render);
 window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();
+if(!localStorage.getItem(coverKey)&&!location.hash.includes('type=recovery'))showCover();
 window.dispatchEvent(new Event('vx-ready'));

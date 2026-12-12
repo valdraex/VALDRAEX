@@ -17,4 +17,14 @@ Work continues on codex/pirate-king-preview from 5a1790d. Production data and de
 - Two disposable preview users tested password login, owner record merge, private image upload and byte-matched download, cross-user denial, note reload, UI task submission and logout. Cleaned up test users, rows and images. SQL checked anon restrictions, direct write denial, server timestamps and immutable completions.
 - Pending manual verification of signup and recovery email redirects, real iOS/Android installs, export appearance and all motion states. Default Supabase email delivery has restrictions. JSON contains image references only. Review custom account rules with the firm's data. No claims of full-device coverage.
 
-Next deploy the checked commit as a Vercel preview of valdraex-discipline-os, verify the live bundle targets the isolated project, then obtain owner approval.
+## Deployment
+- Preview 74e2a3f on codex/pirate-king-preview is READY on the existing Next.js project. https://valdraex-discipline-e4sqshvwt-valdraex-5526.vercel.app/
+- Authenticated Vercel HTTP checks returned 200 for root, compiled workspace, UI, core, CSS, manifest and service worker. Deployed auth chunk contains the isolated project ID and voyage_sync, with no production ID.
+- Next step is owner review. Verify email redirects and mobile install before release. After explicit production approval, check current production schema and backup, apply the two new migrations in order, then rebuild with production environment variables and verify. Do not promote the preview bundle with sandbox credentials.
+
+
+## Cover update · 12 December
+- Full-screen first visit with Gear Five, Zoro and Straw Hats, using the three user-supplied files. Pause, swipe or use arrow keys. Backgrounds in the top bar has a replay control and individual dashboard scenes. Cinzel from Fontsource under OFL 1.1. Reference https://the-one-piece.net/en/ used for art direction only.
+- Changed public/os/ui.mjs and style.css, WebP variants, zoro.mp4, Cinzel and its license, public/sw.js, scripts/portable.mjs and tests/browser.mjs. Rebuilt release/VALDRAEX-Pirate.html. No schema, credential or account changes.
+- Passed 12 tests, syntax and types, Next build, browser suite with new cover checks, offline HTML, plus compiled mobile sign-in navigation, reduced motion and reload. Zoro uses the poster if video cannot load offline.
+- Next verify the updated deployment. Check rights to the supplied fan artwork before a public release. Keep production unchanged pending approval.
