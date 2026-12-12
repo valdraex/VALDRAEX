@@ -176,8 +176,10 @@ export function timedDay(key,groups,threshold,rules){
 }
 export function evaluateGroup(d,g,now=clockNow()){
   const {start,end,lock}=windowFor(g,d.key);
-  const legacy=!d.rules, closed=legacy ? d.key<today() : now>=lock;
-  const active=legacy ? !closed : now>=start && !closed;
+  // Pre-clock snapshots are read-only even on their original date. They have
+  // no live transition to schedule, including when their lock is in the past.
+  const legacy=!d.rules, closed=legacy || now>=lock;
+  const active=!closed && now>=start;
   const rules=d.rules||defaultRules, weights=g.tasks.reduce((sum,t)=>sum+t.weight,0);
   let onTime=0, late=0, missed=0,earned=0,total=0;
   const tasks=g.tasks.map(t=>{
@@ -193,7 +195,7 @@ export function evaluateGroup(d,g,now=clockNow()){
     return {...t,state,at,credit:rules[state]};
   });
   const done=onTime+late, count=tasks.filter(t=>t.state!=='N/A').length;
-  const status=!count?'Locked':done===count?late?'Completed Late':'Completed On Time':
+  const status=legacy||!count?'Locked':done===count?late?'Completed Late':'Completed On Time':
     closed?done?'Partially Completed':'Missed':!active?'Upcoming':now>=end?'Grace Period':'Active';
   return {start,end,lock,active,closed,tasks,status,count,done,onTime,late,missed,earned,total,
     next:closed?null:!active?start:now<end?end:lock};

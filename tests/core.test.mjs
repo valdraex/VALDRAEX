@@ -51,6 +51,27 @@ test('fees, open trades, realized drawdown and limits', () => {
 
 import {timedDay,evaluateGroup,evaluateDay,windowFor,recordTask,adjusted,voyage,net} from '../public/os/core.mjs';
 const scheduled=rules=>timedDay('2026-12-11',template().slice(0,1),80,rules);
+test('legacy checklists on their original IST date stay sealed and never schedule a redraw',()=>{
+  const d=newDay(today(), template(), 80);
+  d.states['0-0']='Done';
+  const before=structuredClone(d),original=score(d),g=d.groups[0];
+  const {start,end,lock}=windowFor(g,d.key);
+  for(const now of [start-1,start,end,lock,lock+1000]){
+    const row=evaluateGroup(d,g,now);
+    assert.equal(row.active,false);
+    assert.equal(row.closed,true);
+    assert.equal(row.next,null);
+    assert.equal(row.status,'Locked');
+    assert.equal(score(d,now),original);
+  }
+  assert.deepEqual(d,before);
+});
+test('timed groups only schedule future boundaries and stop at lock',()=>{
+  const d=scheduled({daily:true}),g=d.groups[0],{start,end,lock}=windowFor(g,d.key);
+  for(const [now,next] of [[start-1,start],[start,end],[end,lock],[lock-1,lock],[lock,null],[lock+1,null]]){
+    assert.equal(evaluateGroup(d,g,now).next,next);
+  }
+});
 test('deadlines use half-open windows and immutable completion timestamps',()=>{
   const d=scheduled({}),g=d.groups[0],{start,end,lock}=windowFor(g,d.key);
   assert.throws(()=>recordTask(d,'0-0','Done',start-1));

@@ -462,15 +462,6 @@ img.preview {
   button {
     transition:background .15s,border-color .15s
   }
-  .card,.hero {
-    animation:appear .2s ease-out
-  }
-  @keyframes appear {
-    from {
-      opacity:.5;
-      transform:translateY(2px)
-    }
-  }
 }
 
 .entry-row {display:flex;width:100%;justify-content:space-between;gap:12px;text-align:left;margin-top:7px}
@@ -1086,7 +1077,7 @@ input[type=file]::file-selector-button{border:none;border-radius:8px;background:
   body:not([data-motion=minimal]) button:hover>.ico{translate:1px -1px}
   body:not([data-motion=minimal]) :is(input,textarea,select):focus{box-shadow:0 0 0 4px #ffc44d1f}
   body:not([data-motion=minimal]) .card:hover{border-color:color-mix(in srgb,var(--gold) 26%,var(--border))}
-  body:not([data-motion=minimal]) :is(.enter .card,.quest-detail,.empty,.calendar,.reminder-banner,dialog[open],#toast:not(:empty)){animation:rise .28s both}
+  body:not([data-motion=minimal]) :is(.enter .card,.enter .hero,.enter .quest-detail,.reminder-banner,dialog[open],#toast:not(:empty)){animation:rise .28s both}
   body[data-motion=full] :is(.enter .heading,.intro){animation:slice .36s both}
   body[data-motion=full] .enter .dial{animation:arc .7s both}
   body[data-motion=full] :is(.victory strong,.intro .ico,.task.onTime>.ico,.task.late>.ico){animation:cast .35s both}

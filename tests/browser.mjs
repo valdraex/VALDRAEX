@@ -100,6 +100,24 @@ try{
   assert.ok(await js("document.querySelector('#cover').open"));
   await js("document.querySelector('.embark').click()");
   assert.ok(await js("!document.querySelector('#cover')"));
+  // Reproduce a same-day upgrade using a disposable local profile.
+  await js(`(()=>{
+    const key='day~2026-12-11';
+    const original=JSON.parse(localStorage.getItem('valdraex.v1.device.'+key));
+    const legacy=structuredClone(original);
+    delete legacy.rules;
+    delete legacy.completedAt;
+    window.vxSwitch(null,null,{[key]:legacy});
+    const score=document.querySelector('.scorebox');
+    score.focus({preventScroll:true});
+    scrollTo(0,310);
+    window.idleCheck={score,y:scrollY,restore:()=>window.vxSwitch(null,null,{[key]:original})};
+  })()`);
+  await delay(2300);
+  assert.ok(await js("idleCheck.score.isConnected && document.activeElement===idleCheck.score && scrollY===idleCheck.y"), 'No idle remount, focus loss or scroll jump on a legacy day');
+  assert.equal(await js("document.querySelectorAll('[data-until]').length"),0);
+  await js("idleCheck.restore();delete window.idleCheck;scrollTo(0,0)");
+  assert.ok(await js("document.querySelectorAll('[data-until]').length>0"), 'Timed checklists still show live countdowns');
   for (const scene of ['ridges','waikato','chamonix','stars','auto']){
     await click('scene');
     await js(`document.querySelector('dialog button[data-scene="${scene}"]').click()`);

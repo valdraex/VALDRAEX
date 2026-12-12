@@ -1,4 +1,4 @@
-const cacheName = 'valdraex-app-v8';
+const cacheName = 'valdraex-app-v9';
 const shell = ['index.html', 'style.css', 'ui.mjs', 'core.mjs', 'icons.mjs', 'icon.svg',
   'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'cinzel.woff2','dawn840.webp','crew840.webp','zoro540.webp','inter.woff2','wave720.webp',
   'alpenglow.webp', 'waikato.webp', 'ridges.webp', 'stars.webp', 'chamonix.webp'].map(x => '/os/'+x);

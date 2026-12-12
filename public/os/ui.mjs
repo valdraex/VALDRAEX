@@ -327,7 +327,7 @@ function activities(date){
 }
 function upcoming(){
   const k = today(), d = db['day~'+k], now = istTime(new Date(clockNow()));
-  const current = (d?.groups || []).filter(g => applicable(d,g) && progress(g,d)[0] < progress(g,d)[1])
+  const current = (d?.rules ? d.groups : []).filter(g => applicable(d,g) && progress(g,d)[0] < progress(g,d)[1])
     .map(g => ({title:g.name, time:times(g,k)[0], protocol:true}));
   const next = [...current, ...activities(k)].filter(a => a.time >= now).sort((a,b) => a.time.localeCompare(b.time))[0];
   if (!next)return '<div class="next-event"><span class="tile Moon">'+icon('Moon')+'</span><div><strong>Day’s end</strong><small>No more activities scheduled</small></div>'+button(icon('Pen')+'<span class="sr">Reflect on today</span>', 'reflect','','round')+'</div>';
@@ -1409,7 +1409,7 @@ function checkClock(){
   for (const key of [offset(k,-1),k]){
     const d = db['day~'+key];
     const scheduled = [
-      ...(d?.groups || []).filter(g => applicable(d,g) && names.has(g.name)).flatMap(g=>{
+      ...(d?.rules ? d.groups : []).filter(g => applicable(d,g) && names.has(g.name)).flatMap(g=>{
         const info=evaluateGroup(d,g);
         if(info.done===info.count)return [];
         const events=[[info.start,'']];
@@ -1495,7 +1495,7 @@ function countdown(until){
 function statusLabel(info,compact=false){
   const type=info.status.replaceAll(' ','');
   const label=compact&&type==='CompletedOnTime'?'On time':compact&&type==='CompletedLate'?'Late':info.status;
-  const ticking=info.next&&info.count!==info.done;
+  const ticking=!info.closed&&Number.isFinite(info.next)&&info.next>clockNow()&&info.count!==info.done;
   return '<span class="phase '+type+'">'+label+(ticking?'<small data-until="'+info.next+'">'+(compact?'':!info.active?'Opens in ':type==='GracePeriod'?'Locks in ':'Ends in ')+countdown(info.next)+'</small>':'')+'</span>';
 }
 function routeStrip(r){
