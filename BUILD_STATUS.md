@@ -3,6 +3,7 @@
 ## Delivered in this milestone
 
 - Reminders bell, custom IST times, repeat schedules, alert pause, quiet hours, delivery tests, and glass controls on Today. Browser coverage includes delayed ticks, duplicate suppression, quiet-hour suppression, system notifications, and portable in-app delivery.
+- The [reminders and glass preview](https://valdraex-discipline-r853cjbds-valdraex-5526.vercel.app/) serves the updated app shell, styles, UI module and service worker. Application source commit: `631ea54fa9b0cee6d09dde923c1a39e043a0f03c`.
 
 - Today, Calendar, Trading, Journal, Profile, Protocols, Fitness and Analytics.
 - Editable routine and task ordering, duplication and deletion. Date snapshots, weighted discipline, consistency and streaks.
@@ -26,3 +27,4 @@
 - Closed-app web push, device-specific iPhone PWA verification, dashboard background and avatar uploads, and arbitrary locale time zone preferences remain open.
 - Fitness exercises and screenshot annotations use text fields. Screen changes have a platform view transition where supported. Shared-element expansion between screens, continuous parallax, detailed milestone motion and live broker connections remain open.
 - The signed-in workspace uses an account-scoped browser cache. First visit, new authentication and binary upload require connectivity. Existing device records are available in the device workspace.
+
