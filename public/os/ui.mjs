@@ -1,3 +1,4 @@
+import {symbols} from './icons.mjs';
 import {template, newDay, today, offset, weekday, score, applicable, history, streak, nyTime, istTime, stats, net, risk} from './core.mjs';
 const root = document.querySelector('#root'), modal = document.querySelector('#modal');
 let scope = 'device', db = {}, day = today(), screen = 'Home', section = 'Trades', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
@@ -25,7 +26,7 @@ function notice(s){
   const el = document.querySelector('#toast');
   el.textContent = s;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.textContent = '', 6000)
+  toastTimer = setTimeout(() => el.textContent = '', s === 'Saved' ? 1750 : 6000)
 }
 function reminderBanner(title, time){
   const alert = document.querySelector('#reminderBanner');
@@ -71,26 +72,10 @@ function init(){
 const navs = ['Home', 'Calendar', 'Trading', 'Journal', 'Profile'];
 const extraNavs = ['Protocols', 'Fitness', 'Analytics'];
 const navLabel = n => n === 'Home' ? 'Today' : n;
-const paths = {
-  Home: 'M3 10 12 3l9 7v11H5V10m5 11v-7h4v7',
-  Protocols: 'M8 5h13M8 12h13M8 19h13M2 5l1 1 2-3M2 12l1 1 2-3M2 19l1 1 2-3',
-  Trading: 'M4 3v18h17M7 15l4-6 4 3 6-8',
-  Calendar: 'M3 6h18v15H3zM7 3v6m10-6v6M3 11h18',
-  Analytics: 'M3 20h18M6 16v-4m6 4V5m6 11V9',
-  Journal: 'M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5',
-  Profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
-  Fitness: 'M6 6v12m12-12v12M2 9v6m20-6v6M6 12h12',
-  Bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
-  Pen: 'M12 20h9M4 16l-1 5 5-1L20 8l-4-4zM14 6l4 4',
-  Arrow: 'M5 12h14m-6-6 6 6-6 6',
-  Settings: 'M4 7h16M4 17h16M9 4v6m6 4v6',
-  Collapse: 'M16 5l-7 7 7 7'
-};
-const icon = k => customElements.get('vx-icon') && !['Bell','Pen','Arrow'].includes(k) ? '<vx-icon data-name="'+k+'"></vx-icon>': '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+
-  '"/></svg>';
+const icon = key => symbols[key];
 const button = (label, act, arg = '', cls = '') => '<button class="'+cls+'" data-act="'+act+'" data-arg="'+esc(arg)+'">'+label+'</button>';
 const card = (title, body, action = '') => '<section class="card"><header><h2>'+title+'</h2>'+action+'</header>'+body+'</section>';
-const metric = (label, val) => '<div><small>'+label+'</small><div class="big">'+val+'</div></div>';
+const metric = (label, val, glyph) => '<div><small>'+(glyph ? icon(glyph) : '')+label+'</small><div class="big">'+val+'</div></div>';
 const line = (label, val) => '<div class="metricline line"><span>'+label+'</span><b>'+val+'</b></div>';
 const empty = s => '<p class="empty">'+s+'</p>';
 const tabs = (values, active, act) => '<div class="tabs">'+values.map(v => button(v, act, v, v === active ? 'active': '')).join('')+'</div>';
@@ -122,8 +107,8 @@ function heat(){
     '</div>'
 }
 const homeModules = {
-  protocols: 'Protocols', trading: 'Trading', fitness: 'Fitness', next: 'Up next',
-  consistency: 'Consistency', goals: 'Goals', journal: 'Journal',
+  protocols: 'Protocols', next: 'Up next', consistency: 'Consistency', trading: 'Trading',
+  fitness: 'Fitness', journal: 'Journal', goals: 'Goals',
 };
 function moduleOrder(){
   return [...new Set([...(prefs().homeOrder || []), ...Object.keys(homeModules)])].filter(key => key in homeModules);
@@ -135,30 +120,61 @@ function phase(){
   if (hour >= 17 && hour < 21)return 'evening';
   return 'night';
 }
+const scenes = {auto:'Time of day', alpenglow:'Alpenglow', waikato:'Waikato', chamonix:'Chamonix', ridges:'Twilight', stars:'Starlight'};
+function updateScene(){
+  const current = phase();
+  const choice = prefs().scene || 'auto';
+  const scene = choice === 'auto'
+    ? {morning:'waikato', afternoon:'chamonix', evening:'alpenglow', night:'stars'}[current] : choice;
+  if (document.body.dataset.scene !== scene)document.body.dataset.scene = scene;
+  const hello = document.querySelector('#greeting');
+  const greeting = 'Good '+(current === 'night' ? 'evening' : current)+(prefs().name ? ', '+prefs().name : '');
+  if (hello && hello.textContent !== greeting)hello.textContent = greeting;
+}
+function chooseScene(){
+  dialog('Choose a landscape', '<div class="scene-grid">'+Object.entries(scenes).map(([key,name]) =>
+    '<button type="button" data-scene="'+key+'" aria-pressed="'+((prefs().scene || 'auto') === key)+'">'+
+    (key === 'auto' ? icon('Sunset') : '')+name+icon('Check')+'</button>').join('')+'</div>'+
+    '<small>Time of day changes the landscape automatically using India time.</small>', null, () => {
+      modal.querySelector('.scene-grid').onclick = e => {
+        const choice = e.target.closest('button');
+        if (!choice)return;
+        setPref({scene:choice.dataset.scene});
+        modal.close();
+        render();
+      };
+    });
+}
+const protocolIcons = new Map(Object.entries({Morning:'Sunrise','Study & growth':'GraduationCap',
+  Afternoon:'Sun','Pre-market':'Target',Trading:'ChartCandlestick','Post-market':'BookOpen',Night:'Moon'}));
+const protocolIcon = name => protocolIcons.get(name) || 'Protocols';
 function home(){
   const d = db['day~'+today()], s = score(d), p = periods(), gs = d.groups.filter(g => applicable(d, g)), [done, total] = gs.reduce((a, g) => progress(g, d).map((n, i) => a[i]+n), [0, 0]), a = selected(), ts = journal().filter(t => a && t.account === a.id && t.date === today());
-  const hero = '<section class="hero discipline-hero" data-phase="'+phase()+'" style="--crystal-progress:'+((s || 0)/100)+'"><div class="crystal-art" aria-hidden="true"></div>'+
-    '<div class="scorebox"><div class="label"><span class="score-dot" aria-hidden="true"></span> Daily discipline</div><strong class="discipline-value" aria-live="polite">'+pct(s)+'</strong>'+
+  const hero = '<section class="hero discipline-hero" style="--crystal-progress:'+((s || 0)/100)+'"><div class="crystal-art" aria-hidden="true"></div>'+
+    '<div class="scorebox"><div class="label">Daily discipline</div><strong class="discipline-value" aria-live="polite">'+pct(s)+'</strong>'+
     '<progress aria-label="Daily discipline" max="100" value="'+(s || 0)+'"></progress>'+
-    '<small>'+done+' / '+total+' tasks complete</small></div><div class="measures">'+
-    metric('This week', pct(p.week))+
-    metric('This month', pct(p.month))+
-    metric('Current streak', p.current+'d')+
-    metric('Best streak', p.best+'d')+
+    '<small>'+(d.kind === 'Rest' ? 'Rest day' : done+' of '+total+' tasks complete')+'</small></div><div class="measures">'+
+    metric('This week', pct(p.week), 'CalendarCheck')+
+    metric('This month', pct(p.month), 'CalendarRange')+
+    metric('Current streak', p.current+'d', 'Flame')+
+    metric('Best streak', p.best+'d', 'Trophy')+
     '</div></section>';
   const schedule = gs.map(g => {
     const [n, t] = progress(g, d);
-    return button('<span class="time">'+times(g, d.key)[0]+'</span><span><strong>'+esc(g.name)+'</strong><div class="bar"><i style="width:'+(t ? n/t*100: 0)+'%"></i></div></span><small>'+n+'/'+t+
-      ' ›</small>', 'group', g.name, 'protocol')
+    const glyph = protocolIcon(g.name);
+    return button('<span class="tile '+glyph+'">'+icon(glyph)+'</span><span><strong>'+esc(g.name)+'</strong><small>'+
+      esc(times(g, d.key).join(' – '))+'</small></span><span class="bar"><i style="width:'+(t ? n/t*100: 0)+'%"></i></span>'+
+      '<small>'+n+' / '+t+'</small>'+icon('ChevronRight'), 'group', g.name, 'protocol')
   }).join('');
+  const jump = (dest,label='Open') => button(label+icon('ChevronRight'),'nav',dest,'jump');
   const modules = {
-    protocols: card('Today’s protocols', schedule || empty('Rest day'), button('Open', 'nav', 'Protocols')),
-    goals: card('Goals & milestones', goalList(), button('+ Goal', 'goal')),
-    trading: card('Trading desk', a ? '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', cash(stats(ts).sum))+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.'), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
-    consistency: card('Consistency', heat()+'<small>Last 56 days</small>'),
-    next: card('Up next','<div id="upNext">'+upcoming()+'</div>',button('Calendar','nav','Calendar', 'glass-button')),
-    fitness: card('Fitness', fitnessSummary(), button('Open', 'nav', 'Fitness')),
-    journal: card('Personal journal', d.note ? '<p>'+esc(d.note.slice(0, 140))+'</p>': empty('Capture a thought or start your daily reflection.'), button('Write', 'entry')),
+    protocols: card('Today’s protocols', schedule || empty('Rest day'), jump('Protocols','View all')),
+    goals: card(icon('Target')+'Goals & milestones', goalList(), button(icon('Plus')+' Goal', 'goal')),
+    trading: card(icon('Trading')+'Trading desk', a ? '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', cash(stats(ts).sum))+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.'), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
+    consistency: card(icon('Analytics')+'Consistency', heat()+'<div class="heat-key"><small>Last 56 days</small><small><i class="partial"></i>Partial <i class="done"></i>Target met</small></div>',jump('Analytics','Details')),
+    next: card(icon('Clock3')+'Up next','<div id="upNext" data-minute="'+istTime(new Date())+'">'+upcoming()+'</div>',jump('Calendar','Calendar')),
+    fitness: card(icon('Fitness')+'Fitness', fitnessSummary(), jump('Fitness')),
+    journal: card(icon('Journal')+'Personal journal', d.note ? '<p>'+esc(d.note.slice(0, 140))+'</p>': empty('Capture a thought or start your daily reflection.'), button(icon('Pen')+' Write', 'entry')),
   };
   const ordered = moduleOrder().filter(k => !prefs().hiddenModules?.includes(k));
   return hero+'<div class="home-modules">'+ordered.map(k => '<div data-module="'+k+'">'+modules[k]+'</div>').join('')+'</div>'
@@ -173,7 +189,7 @@ function protocol(){
     return '<details '+(expanded === g.name ? 'open': '')+'><summary>'+esc(g.name)+' <small>'+times(g, day).join('–')+' IST · '+n+'/'+t+'</small></summary>'+
       g.tasks.map(t => {
       const v = d.states[t.id] || 'Incomplete';
-      return '<div class="task">'+(locked ? '<b>'+esc(v)+'</b>': button(v === 'Done' ? '✓': '○', 'check', t.id, 'check '+(v === 'Done' ? 'checked': '')))+'<span>'+esc(t.name)+(
+      return '<div class="task">'+(locked ? '<b>'+esc(v)+'</b>': button((v === 'Done' ? icon('Check'): '')+'<span class="sr">'+(v === 'Done' ? 'Undo ' : 'Complete ')+esc(t.name)+'</span>', 'check', t.id, 'check '+(v === 'Done' ? 'checked': '')))+'<span>'+esc(t.name)+(
         t.priority === 'High' ? ' <small class="gold">High priority</small>': '')+
         '</span>'+(
         locked ? '': '<select aria-label="Status for '+esc(t.name)+'" data-state="'+esc(t.id)+'">'+opts(['Incomplete', 'Done', 'Missed', 'N/A'], v)+'</select>')+
@@ -298,13 +314,16 @@ function activities(date){
 function upcoming(){
   const k = today(), d = db['day~'+k], now = istTime(new Date());
   const current = (d?.groups || []).filter(g => applicable(d,g) && progress(g,d)[0] < progress(g,d)[1])
-    .map(g => ({title:g.name, time:times(g,k)[0]}));
+    .map(g => ({title:g.name, time:times(g,k)[0], protocol:true}));
   const next = [...current, ...activities(k)].filter(a => a.time >= now).sort((a,b) => a.time.localeCompare(b.time))[0];
-  if (!next)return empty('No further activity starts today.');
+  if (!next)return '<div class="next-event"><span class="tile Moon">'+icon('Moon')+'</span><div><strong>Day’s end</strong><small>No more activities scheduled</small></div>'+button(icon('Pen')+'<span class="sr">Reflect on today</span>', 'reflect','','round')+'</div>';
   const minutes = time => Number(time.slice(0,2))*60+Number(time.slice(3,5));
   const wait = minutes(next.time)-minutes(now);
   const relative = !wait ? 'Starts now' : wait < 60 ? 'In '+wait+' min' : 'In '+Math.floor(wait/60)+'h '+wait%60+'m';
-  return '<div class="spread"><strong>'+esc(next.title)+'</strong><time class="time-chip">'+esc(next.time)+' IST</time></div><small>'+relative+'</small>';
+  const glyph = next.protocol ? protocolIcon(next.title) : 'Calendar';
+  return '<div class="next-event"><span class="tile '+glyph+'">'+icon(glyph)+'</span><div><strong>'+esc(next.title)+'</strong><small>'+
+    esc(next.time)+' IST · '+relative.toLowerCase()+'</small></div>'+
+    button(icon('Arrow')+'<span class="sr">Open '+esc(next.title)+'</span>',next.protocol ? 'group' : 'nav',next.protocol ? next.title : 'Calendar','round')+'</div>';
 }
 function editActivity(key, forReminder = false){
   const soon = new Date(Date.now()+15*60000);
@@ -407,25 +426,30 @@ function render(){
     Profile: 'Personal workspace',
     Fitness: 'Training and recovery'
   };
-  const greeting = {morning:'Good morning', afternoon:'Good afternoon', evening:'Good evening', night:'Good evening'}[phase()];
+  const homeScreen = screen === 'Home';
+  const round = (glyph, action, label, cls = '') => '<button class="round glass-button '+cls+'" aria-label="'+label+'" title="'+label+'" data-act="'+action+'">'+icon(glyph)+'</button>';
+  const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+navLabel(n)+'" '+
+    (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+navLabel(n)+'</span></button>';
   const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile};
-  root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>DISCIPLINE OS</small></div></div><nav>'+
-    [...navs, ...extraNavs].map(n => button(icon(n)+'<span>'+navLabel(n)+'</span>', 'nav', n, (n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : ''))).join('')+
+  root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>DISCIPLINE OS</small></div></div><nav aria-label="Workspace">'+
+    '<small>Workspace</small>'+navs.map(navButton).join('')+'<small>Activity</small>'+extraNavs.map(navButton).join('')+
     '</nav><footer>'+
-    button(icon('Settings')+'<span>Settings</span>', 'settings')+
-    button(icon('Collapse')+'<span>Collapse</span>', 'collapse')+
-    '</footer></aside><main><div class="top"><span class="crumb">Workspace &nbsp; / &nbsp; <b>'+
-    navLabel(screen)+
-    '</b></span><span><span class="dot"></span>'+ (
+    '<button data-act="settings" aria-label="Settings" title="Settings">'+icon('Gear')+'<span>Settings</span></button>'+
+    '<button data-act="collapse" aria-label="'+(prefs().slim ? 'Expand' : 'Collapse')+' sidebar" title="Toggle sidebar">'+icon(prefs().slim ? 'Expand' : 'Collapse')+'<span>Collapse</span></button>'+
+    '</footer></aside><main class="'+(homeScreen ? 'today-view' : 'workspace-view')+'"><div class="top">'+
+    '<span class="mobile-brand"><img src="/os/icon.svg" alt="">VALDRÆX</span><span class="status"><span class="dot"></span>'+ (
     cloud ? pending ? 'Syncing…' : 'Cloud workspace': 'Device workspace')+
-    '</span><div class="row top-controls"><time id="clock">'+
+    '</span><div class="row top-controls">'+
+    (window.vxAuthMethod === 'email' && !window.vxAuthenticated ? button(icon('Profile')+'Sign in','login','','glass-button login-control') : '')+
+    '<time id="clock">'+
     istTime(new Date())+
     ' IST</time>'+
-    button(icon('Bell')+'<span class="reminder-label">Reminders</span><span class="sr">'+(prefs().alertsEnabled === false ? 'Reminders paused' : 'Reminders on')+'</span>', 'reminders', '', 'glass-button reminder-control '+(prefs().alertsEnabled === false ? '' : 'reminders-active'))+
-    button(icon('Settings')+'<span class="sr">Settings</span>', 'settings', '', 'mobileSettings glass-button')+
-    '</div></div><div class="heading"><div><h1>'+(
+    round('Images','scene','Choose a landscape')+
+    round('Bell','reminders',prefs().alertsEnabled === false ? 'Reminders paused' : 'Reminders',prefs().alertsEnabled === false ? '' : 'reminders-active')+
+    round('Gear','settings','Settings','mobileSettings')+
+    '</div></div><div class="heading"><div><h1'+(homeScreen ? ' id="greeting"' : '')+'>'+(
     {
-    Home: greeting+(prefs().name ? ', '+esc(prefs().name) : ''),
+    Home: '',
     Protocols: 'Daily protocols',
     Trading: 'Trading journal',
     Calendar: 'Calendar',
@@ -437,10 +461,11 @@ function render(){
     '</h1><p class="sub muted">'+
     sub[screen]+
     '</p></div>'+(
-    screen === 'Home' ? '<div class="actions today-actions">'+button(icon('Pen')+' Journal entry', 'reflect', '', 'glass-button')+button('Log trade '+icon('Arrow'), 'trade', '', 'primary glass-button')+'</div>': '')+
+    homeScreen ? '<div class="actions today-actions">'+button(icon('Pen')+' Journal entry', 'reflect', '', 'glass-button')+button(icon('Plus')+' Log trade', 'trade', '', 'primary glass-button')+round('SlidersHorizontal','dashboard','Customize Today')+'</div>': '')+
     '</div>'+(
     views[screen]())+
     '</main>';
+  updateScene();
   hydrateImages(root)
 }
 const field = (name, title, value = '', type = 'text', extra = '') => '<label>'+esc(title)+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></label>';
@@ -449,7 +474,8 @@ const area = (name, title, v = '') => '<label class="wide">'+esc(title)+'<textar
 const fileField = (name, title) => '<label>'+title+'<input type="file" name="'+name+'" accept="image/jpeg,image/png,image/webp"></label>';
 function dialog(title, body, save, after){
   if (modal.open)modal.close();
-  modal.innerHTML = '<header><h2>'+esc(title)+'</h2><button aria-label="Close" id="close">×</button></header><form>'+body+(save ? '<button class="primary">Save</button>': '')+'</form>';
+  modal.innerHTML = '<header><h2 id="dialog-title">'+esc(title)+'</h2><button class="round" aria-label="Close" id="close">'+icon('X')+'</button></header><form>'+body+(save ? '<button class="primary">Save</button>': '')+'</form>';
+  modal.setAttribute('aria-labelledby','dialog-title');
   modal.querySelector('#close').onclick = () => modal.close();
   const handle = modal.querySelector('header');
   let touchStart;
@@ -1027,31 +1053,44 @@ function settings(){
 function authDialog(mode){
   const reset = mode === 'Reset password', update = mode === 'Update password';
   dialog(mode,
+    '<p class="auth-description">'+(reset ? 'We’ll send a password reset link to your email.' :
+      update ? 'Choose a new password with at least 8 characters.' :
+      mode === 'Create account' ? 'Create a cloud workspace. Use at least 8 characters and confirm your email.' :
+      'Sign in to sync your workspace across devices. Records saved only on this device stay separate.')+'</p>'+
     (update ? '' : field('email', 'Email address', '', 'email', 'required autocomplete="email"'))+
     (reset ? '' : field('password', update ? 'New password' : 'Password', '', 'password',
       mode === 'Sign in' ? 'required autocomplete="current-password"' : 'required minlength="8" autocomplete="new-password"'))+
-    '<div class="actions auth-options"></div>', null, () => {
+    '<p class="auth-error red" role="alert"></p><div class="actions auth-options"></div>', null, () => {
     const form = modal.querySelector('form');
     const submit = document.createElement('button');
     submit.className = 'primary';
     submit.textContent = mode;
-    form.append(submit);
+    form.querySelector('.auth-options').before(submit);
+    form.querySelector('input').focus();
     if (!update)for (const option of ['Sign in', 'Create account', 'Reset password'].filter(v => v !== mode)){
       const link = document.createElement('button');
       link.type = 'button';
       link.textContent = option;
-      link.onclick = () => authDialog(option);
+      link.onclick = () => {
+        const email = form.elements.email.value;
+        authDialog(option);
+        modal.querySelector('[name=email]').value = email;
+      };
       form.querySelector('.auth-options').append(link);
     }
     form.onsubmit = async e => {
       e.preventDefault();
+      if (submit.disabled)return;
       submit.disabled = true;
+      submit.textContent = 'Please wait…';
+      const message = form.querySelector('.auth-error');
+      message.textContent = '';
       try {
         const result = await window.vxAuth({...Object.fromEntries(new FormData(form)), mode});
-        modal.close();
+        if (form.isConnected)modal.close();
         if (result)notice(result);
-      } catch (error) { report(error) }
-      finally { submit.disabled = false }
+      } catch (error) { message.textContent = error.message || 'Could not connect. Please try again.' }
+      finally { submit.disabled = false; submit.textContent = mode }
     };
   })
 }
@@ -1075,6 +1114,14 @@ function go(n){
     !matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(update);
   else update();
 }
+root.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || prefs().motion === 'Reduced')return;
+  const control = e.target.closest('.glass-button, nav button, aside footer button');
+  if (!control)return;
+  const box = control.getBoundingClientRect();
+  control.style.setProperty('--x', (e.clientX - box.left)+'px');
+  control.style.setProperty('--y', (e.clientY - box.top)+'px');
+});
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b)return;
@@ -1115,6 +1162,12 @@ root.addEventListener('click', e => {
         break;
       case 'dashboard':
         editDashboard();
+        break;
+      case 'scene':
+        chooseScene();
+        break;
+      case 'login':
+        authDialog('Sign in');
         break;
       case 'futureRest':
         if (k > today()){put('schedule~'+k,{kind:db['schedule~'+k]?.kind === 'Rest' ? 'Scheduled' : 'Rest'});render()}
@@ -1249,10 +1302,12 @@ function checkClock(){
   const now = istTime(date);
   const t = document.querySelector('#clock');
   if (t)t.textContent = now+' IST';
-  const art = document.querySelector('.discipline-hero');
-  if (art)art.dataset.phase = phase();
+  updateScene();
   const next = document.querySelector('#upNext');
-  if (next)next.innerHTML = upcoming();
+  if (next && next.dataset.minute !== now && !next.contains(document.activeElement)){
+    next.dataset.minute = now;
+    next.innerHTML = upcoming();
+  }
   const earliest = Math.max(previousCheck, instant-180000);
   previousCheck = instant;
   if (opening || prefs().alertsEnabled === false)return;
@@ -1329,5 +1384,7 @@ window.addEventListener('storage', e => {
   }
 });
 if (location.protocol !== 'file:' && 'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js', {scope: '/'}).catch (report);
+window.addEventListener('vx-auth-ready', render);
+window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();
 window.dispatchEvent(new Event('vx-ready'));

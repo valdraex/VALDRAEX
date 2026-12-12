@@ -1,5 +1,7 @@
-const cacheName = 'valdraex-app-v4';
-const shell = ['index.html', 'style.css', 'ui.mjs', 'core.mjs', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'discipline-crystal.webp'].map(x => '/os/'+x);
+const cacheName = 'valdraex-app-v6';
+const shell = ['index.html', 'style.css', 'ui.mjs', 'core.mjs', 'icons.mjs', 'icon.svg',
+  'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'discipline-crystal.webp',
+  'alpenglow.webp', 'waikato.webp', 'ridges.webp', 'stars.webp', 'chamonix.webp'].map(x => '/os/'+x);
 self.addEventListener('install', e => e.waitUntil(caches.open(cacheName).then(c => c.addAll(shell))));
 self.addEventListener('activate', e => e.waitUntil((async() => {
   for (const key of await caches.keys())if (key.startsWith('valdraex-app-') && key !== cacheName)await caches.delete(key);

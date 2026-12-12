@@ -2,6 +2,14 @@
 
 VALDRÆX is a personal workspace for daily protocols, discipline scoring, trading, fitness and journaling. The hosted app uses Supabase. The standalone edition keeps records in the current browser.
 
+## Personalize Today
+
+Use the landscape button beside the clock to choose a photograph or follow the time of day in India. Automatic mode shows Waikato in the morning, Chamonix in the afternoon, Alpenglow in the evening and Starlight at night. Twilight is available in the picker. The sliders beside Log trade open dashboard customization. Settings includes light and dark themes and a reduced motion option.
+
+The [Alpenglow photograph](https://unsplash.com/photos/snow-capped-mountains-illuminated-by-pink-sunset-light-YLsVvKpNAXc) is by Valomukitse Arva-Zika on Unsplash. The remaining scenes use the landscape assets in this project. All five scenes and the original discipline crystal are included in the offline build. [Lucide](https://github.com/lucide-icons/lucide) icons are bundled with their license in `public/os/icons.mjs`. Regenerate them with `node scripts/icons.mjs` after changing the selection.
+
+The design draws on the [VALDRÆX brief](https://github.com/valdraex/VALDRAEX), the [UI UX Pro Max material guidelines](https://github.com/valdraex/ui-ux-pro-max-skill), [Apple’s navigation and control examples](https://developer.apple.com/videos/play/wwdc2025/284/), [Linear’s interface redesign](https://linear.app/now/how-we-redesigned-the-linear-ui) and [Opal](https://opalapp.com/).
+
 ## Run locally
 
 - Install Node.js 24 and pnpm, then run `pnpm install --frozen-lockfile` and `pnpm dev`. Open the root route to use Supabase sign-in.

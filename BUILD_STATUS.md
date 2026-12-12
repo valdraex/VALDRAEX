@@ -1,5 +1,12 @@
 # Build status
 
+## Local landscape release
+
+- The Today screen now includes a landscape picker, quick dashboard customization, a crystal that responds to the daily score, and links to the next protocol or calendar. The sidebar condenses on tablets, and the phone layout uses a floating tab bar.
+- The standalone builder embeds the Lucide module and all landscape files. The PWA cache includes those same assets so navigation survives offline reloads.
+- Local verification covers 1440 px desktop, 1024 and 768 px tablet widths, 430, 390 and 375 px phone widths, theme and landscape selection, and standalone persistence. The browser tests use a temporary Edge profile.
+- This release updates the local files. The deployment links below describe earlier builds.
+
 ## Delivered in this milestone
 
 - Reminders bell, custom IST times, repeat schedules, alert pause, quiet hours, delivery tests, and glass controls on Today. Browser coverage includes delayed ticks, duplicate suppression, quiet-hour suppression, system notifications, and portable in-app delivery.
@@ -27,4 +34,3 @@
 - Closed-app web push, device-specific iPhone PWA verification, dashboard background and avatar uploads, and arbitrary locale time zone preferences remain open.
 - Fitness exercises and screenshot annotations use text fields. Screen changes have a platform view transition where supported. Shared-element expansion between screens, continuous parallax, detailed milestone motion and live broker connections remain open.
 - The signed-in workspace uses an account-scoped browser cache. First visit, new authentication and binary upload require connectivity. Existing device records are available in the device workspace.
-

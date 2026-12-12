@@ -66,7 +66,18 @@ try{
   await cmd('Page.navigate', {url: 'http://127.0.0.1:4187/os/index.html'});
   for (let i = 0;i<60 && !await js("!!document.querySelector('h1')");i++)await delay(100);
   assert.equal(await js("document.querySelector('h1').textContent"), 'Good evening');
+  assert.equal(await js("document.body.dataset.scene"), 'alpenglow');
+  for (const scene of ['ridges','waikato','chamonix','stars','auto']){
+    await click('scene');
+    await js(`document.querySelector('dialog button[data-scene="${scene}"]').click()`);
+    assert.equal(await js("document.body.dataset.scene"),scene==='auto'?'alpenglow':scene);
+    assert.ok(await js("getComputedStyle(document.body,'::before').backgroundImage.includes(document.body.dataset.scene+'.webp')"));
+  }
+  await click('collapse');
+  assert.ok(await js("document.body.classList.contains('slim')"));
+  await click('collapse');
   if (process.env.VALDRAEX_PREVIEW) {
+    await delay(450);
     const shot=await cmd('Page.captureScreenshot',{format:'png'});
     await writeFile(process.env.VALDRAEX_PREVIEW,Buffer.from(shot.data,'base64'));
   }
@@ -149,7 +160,7 @@ try{
   await delay(120);
   await click('nav','Home');
   assert.ok(await js("!document.querySelector('[data-module=consistency]')"));
-  for (const width of [375, 390, 430]){
+  for (const width of [768, 1024, 375, 390, 430]){
     await cmd('Emulation.setDeviceMetricsOverride', {width, height: 844, deviceScaleFactor: 1, mobile: true});
     for (const n of ['Home', 'Protocols', 'Trading', 'Calendar', 'Analytics', 'Journal', 'Fitness', 'Profile']){
       await click('nav', n);
@@ -157,7 +168,7 @@ try{
     }
     if (width === 390 && process.env.VALDRAEX_MOBILE_PREVIEW){
       await click('nav', 'Home');
-      await delay(260);
+      await delay(500);
       const shot=await cmd('Page.captureScreenshot',{format:'png'});
       await writeFile(process.env.VALDRAEX_MOBILE_PREVIEW,Buffer.from(shot.data,'base64'));
     }
@@ -174,12 +185,21 @@ try{
   await click('settings');
   await form({theme: 'Light', threshold: 85});
   assert.ok(await js("document.body.classList.contains('light')"));
+  if (process.env.VALDRAEX_SCENES_PREVIEW) {
+    await click('scene');
+    await delay(400);
+    const shot = await cmd('Page.captureScreenshot',{format:'png'});
+    await writeFile(process.env.VALDRAEX_SCENES_PREVIEW,Buffer.from(shot.data,'base64'));
+    await js("document.querySelector('#close').click()");
+  }
   await js("navigator.serviceWorker.ready.then(r=>r.active.state)");
   await cmd('Network.enable');
   await cmd('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0});
   await cmd('Page.reload');
   await delay(700);
   assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening');
+  assert.ok(await js("document.querySelector('nav .ico') && document.querySelector('.crystal-art')"));
+  assert.ok(await js("caches.match('/os/alpenglow.webp').then(r => !!r?.ok)"));
   await js("window.__qaNow=Date.parse('2026-12-12T13:00Z')");
   for (let i = 0;i<40 && !await js("document.querySelector('.scorebox').textContent.includes('0%')");i++)await delay(100);
   assert.ok(await js("document.querySelector('.scorebox').textContent.includes('0%')"), JSON.stringify(await js("[new Date().toISOString(),document.querySelector('.scorebox').textContent,Object.keys(localStorage)]"))+JSON.stringify(errors));
@@ -197,6 +217,9 @@ try{
     await cmd('Page.navigate', {url:pathToFileURL(path.resolve(process.argv[2])).href});
     for (let i=0;i<50 && !await js("document.querySelector('h1')?.textContent === 'Good evening'");i++) await delay(100);
     assert.equal(await js("document.querySelector('h1')?.textContent"), 'Good evening');
+    assert.ok(await js("getComputedStyle(document.body,'::before').backgroundImage.includes('data:image/webp;base64,')"));
+    await click('scene');
+    await js("document.querySelector('dialog button[data-scene=stars]').click()");
     await click('reminders');
     assert.ok(await js("document.querySelector('.alert-delivery').innerText.includes('In-app alerts')"));
     await js("document.querySelector('[data-alert-test]').click()");
@@ -207,6 +230,7 @@ try{
     assert.equal(await js("document.querySelector('[data-state=\"0-0\"]').value"),'Done');
     await cmd('Page.reload');
     await delay(400);
+    assert.equal(await js("document.body.dataset.scene"),'stars');
     await click('group','Morning');
     assert.equal(await js("document.querySelector('[data-state=\"0-0\"]').value"),'Done');
   }

@@ -54,6 +54,7 @@ export function connectSupabase() {
     if (error) throw error;
     return 'Signed in.';
   };
+  window.dispatchEvent(new Event('vx-auth-ready'));
 
   function open(uid: string | null) {
     const version = ++generation;
@@ -153,7 +154,7 @@ export function connectSupabase() {
         if (!viewReady) {
           viewReady = true;
           window.vxSwitch?.(owner, adapter, records);
-          if (recovery) document.querySelector<HTMLButtonElement>('[data-act=settings]')?.click();
+          if (recovery) window.dispatchEvent(new Event('vx-recover'));
         } else {
           window.vxMerge?.(owner, records);
         }
@@ -183,7 +184,7 @@ export function connectSupabase() {
     setTimeout(() => {
       if (generation < 0) return;
       if (uid !== active) open(uid);
-      else if (recovery && viewReady) document.querySelector<HTMLButtonElement>('[data-act=settings]')?.click();
+      else if (event === 'PASSWORD_RECOVERY' && viewReady) window.dispatchEvent(new Event('vx-recover'));
     }, 0);
   });
   const wake = () => reconnect();
