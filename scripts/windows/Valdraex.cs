@@ -12,8 +12,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyTitle("VALDRÆX")]
 [assembly: AssemblyDescription("Discipline & Trading OS • Pirate King Edition")]
 [assembly: AssemblyProduct("VALDRÆX")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyInformationalVersion("1.2.0+focus")]
+[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyInformationalVersion("1.2.1+alarm")]
 
 internal static class Program {
     internal static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VALDRAEX");
@@ -87,6 +87,9 @@ internal sealed class DesktopWindow : Form {
     readonly Button live,local,reload;
     readonly Label status;
     readonly bool startOffline;
+    readonly Timer alarm=new Timer {Interval=250};
+    long deadline, nextBell;
+    int bells;
     bool offline,ready,full;
     FormWindowState beforeFull;
     readonly Color gold=Color.FromArgb(235,202,142);
@@ -123,12 +126,39 @@ internal sealed class DesktopWindow : Form {
         ControlButton("About",About);
         status=new Label {Text="Opening…",AutoSize=true,Margin=new Padding(12,10,0,0),ForeColor=gold};
         bar.Controls.Add(status);
+        alarm.Tick+=(s,e)=>CheckAlarm();
+        FormClosed+=(s,e)=>alarm.Dispose();
         Shown+=async(s,e)=>await Start();
+    }
+    void Ring(){
+        if(Program.Test){bells++;return;}
+        System.Media.SystemSounds.Exclamation.Play();
+    }
+    void CheckAlarm(){
+        long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if(now<nextBell)return;
+        if(now>=deadline+9500){alarm.Stop();return;}
+        Ring();
+        nextBell=now+2000;
+    }
+    void SetAlarm(object sender,CoreWebView2WebMessageReceivedEventArgs e){
+        if(e.Source!=(offline?Offline:Live))return;
+        string message;
+        try{message=e.TryGetWebMessageAsString();}catch(ArgumentException){return;}
+        if(message=="vx-focus:test"){Ring();return;}
+        long end;
+        if(message==null||!message.StartsWith("vx-focus:",StringComparison.Ordinal)||
+           !long.TryParse(message.Substring(9),out end))return;
+        long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if(end!=0&&(end<now-1000||end>now+46*60000))return;
+        alarm.Stop();
+        deadline=nextBell=end;
+        if(end!=0)alarm.Start();
     }
     void About(){
         using(var f=new Form{Text="About VALDRÆX",Size=new Size(670,480),StartPosition=FormStartPosition.CenterParent,Icon=Icon}){
             f.Controls.Add(new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,
-                BackColor=ink,ForeColor=Color.AntiqueWhite,Font=Font,Text=("VALDRÆX  •  Pirate King Edition  1.2.0\n\nLive opens the published site. Sign in to access your cloud records.\nOffline keeps a separate workspace on this PC. Export your records from Settings.\nF11 toggles full screen. Use Ctrl + plus or minus to zoom.\n\n"+Program.Notices()).Replace("\r\n","\n").Replace("\n","\r\n")});
+                BackColor=ink,ForeColor=Color.AntiqueWhite,Font=Font,Text=("VALDRÆX  •  Pirate King Edition  1.2.1\n\nLive opens the published site. Sign in to access your cloud records.\nOffline keeps a separate workspace on this PC. Export your records from Settings.\nF11 toggles full screen. Use Ctrl + plus or minus to zoom.\n\n"+Program.Notices()).Replace("\r\n","\n").Replace("\n","\r\n")});
             f.ShowDialog(this);
         }
     }
@@ -173,7 +203,10 @@ internal sealed class DesktopWindow : Form {
                 Uri u;
                 if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out u)||u.Scheme!="https"||!u.IsDefaultPort||
                    u.Host!=new Uri(offline?Offline:Live).Host)e.Cancel=true;
+                else alarm.Stop();
             };
+            core.WebMessageReceived+=SetAlarm;
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("if(window===window.top)window.vxNativeAlarm=true;");
             core.NewWindowRequested+=(s,e)=>{e.Handled=true;};
             core.NavigationCompleted+=(s,e)=>{
                 if(IsDisposed)return;
@@ -208,6 +241,20 @@ internal sealed class DesktopWindow : Form {
             await view.ExecuteScriptAsync("document.querySelector('.embark').click(); document.querySelector('[data-act=focus]').click()");
             if(await view.ExecuteScriptAsync("document.querySelector('.focus-clock')?.getAttribute('aria-label')==='25:00'")!="true")
                 throw new Exception("Focus panel did not open");
+            int initial=bells;
+            await view.ExecuteScriptAsync("document.querySelector('[data-test-sound]').click();document.querySelector('[data-run]').click()");
+            await Task.Delay(350);
+            if(bells!=initial+1||!alarm.Enabled)throw new Exception("Desktop alarm was not armed");
+            await view.ExecuteScriptAsync("document.querySelector('[data-run]').click()");
+            await Task.Delay(250);
+            if(alarm.Enabled)throw new Exception("Pause did not disarm the alarm");
+            await view.ExecuteScriptAsync("window.chrome.webview.postMessage('vx-focus:'+(Date.now()+300))");
+            await Task.Delay(1000);
+            if(bells!=initial+2)throw new Exception("Desktop clock did not fire");
+            await view.ExecuteScriptAsync("window.chrome.webview.postMessage('vx-focus:0')");
+            await Task.Delay(250);
+            if(alarm.Enabled)throw new Exception("Alarm did not stop");
+            Program.Log((isLocal?"Offline":"Live")+" alarm preview, schedule, pause, clock and stop passed (sound suppressed)");
             await view.ExecuteScriptAsync("document.querySelector('#modal').close();document.querySelector('[data-act=shortcuts]').click();document.querySelector('.command-list [data-choice=\"1\"]').click()");
             for(int j=0;j<35;j++){
                 await Task.Delay(120);

@@ -1586,3 +1586,24 @@ body[data-page=Protocols] .heading{align-items:center}
 @media(max-width:350px){
  .streak-detail{display:none}
 }
+.alarm-tools,.focus-alarm{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.alarm-tools{padding:4px;border-radius:15px;background:var(--wash);border:1px solid var(--edge)}
+.alarm-tools button,.focus-panel [data-notify]{min-height:40px;font-size:13px;background:transparent;box-shadow:none;border-color:transparent;padding:6px 10px}
+.alarm-tools [aria-pressed=true]{color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent)}
+.alarm-tools i.relic,.focus-alarm i.relic{width:23px;height:23px}
+.focus-panel [data-notify]{justify-self:center;color:var(--gold)}
+.focus-panel [data-notify][hidden]{display:none}
+.focus-panel [data-clock]{display:grid;place-items:center;min-height:44px;color:var(--gold);border-radius:13px;border:1px solid var(--edge);font-weight:600;font-size:14px;text-decoration:none}
+.focus-panel [data-clock]:is(:hover,:focus-visible){background:var(--wash);border-color:var(--gold)}
+.clock-help{padding:4px 12px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.clock-help summary{color:var(--gold);cursor:pointer;padding-block:7px}
+.focus-alarm{padding:10px 12px;color:var(--fg);background:var(--panel);border:1px solid var(--gold);border-radius:18px;box-shadow:0 12px 32px #0005;z-index:10000}
+.focus-alarm strong{flex:1;font-size:16px}
+.focus-alarm button{font-size:13px;min-height:44px;padding-inline:11px}
+body>.focus-alarm{position:fixed;top:calc(env(safe-area-inset-top) + 14px);inset-inline:0;margin:auto;width:min(384px,94vw)}
+dialog>.focus-alarm{position:sticky;top:0;margin:10px}
+@media(max-height:820px){
+ #modal:has(.focus-panel) header{margin-bottom:3dvh}
+ .focus-panel{gap:10px}
+ .focus-panel .watch{width:min(188px,50vw,25dvh)}
+}

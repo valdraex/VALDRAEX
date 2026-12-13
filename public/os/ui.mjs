@@ -1835,7 +1835,7 @@ function controlsGroup(taskId){
   return d?.groups.find(g=>applicable(d,g)&&g.tasks.some(t=>t.id===taskId));
 }
 const controls = createControls({
-  root,modal,dialog,notice,icon,esc,today,open:handleAction,owner:()=>scope,
+  root,modal,dialog,notice,icon,esc,today,notificationMode,systemReminder,open:handleAction,owner:()=>scope,
   pages:()=>[...navs,...extraNavs].map(id=>({id,name:navLabel(id)})),
   groups:()=>{
     const d=db['day~'+today()];

@@ -2,6 +2,98 @@ import {test, expect} from '@playwright/test';
 import {AxeBuilder} from '@axe-core/playwright';
 import sharp from 'sharp';
 
+test('Gaming alarm rings once with the panel closed and page hidden, then stays dismissed', async ({page})=>{
+  await page.setViewportSize({width:320,height:750});
+  const start = Date.parse('2026-12-11T04:47:15Z');
+  await page.clock.setFixedTime(start);
+  await page.goto('/');
+  await page.getByRole('button',{name:'Enter dashboard'}).click();
+  await page.evaluate(()=>{
+    window.alertsSent = [];
+    Object.defineProperty(window.Notification,'permission',{value:'granted'});
+    Object.defineProperty(navigator.serviceWorker,'getRegistration',{value: async()=>({
+      active:true, showNotification:(title, options)=>window.alertsSent.push([title,options])
+    })});
+    // Observe the real audio signal without sending it to the speakers.
+    window.bells=[];
+    window.AudioContext=class extends AudioContext {
+      constructor(){
+        super();
+        this.meter=this.createAnalyser();
+        const silent=this.createGain();
+        silent.gain.value=0;
+        this.meter.connect(silent).connect(super.destination);
+        window.bells.push(this);
+      }
+      get destination(){return this.meter}
+    };
+  });
+  const sound = ()=>page.evaluate(()=>{
+    const meter=window.bells.at(-1)?.meter;
+    if(!meter)return 0;
+    const data=new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(data);
+    return Math.max(...data);
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Focus').click();
+  await page.selectOption('#focus-topic','gaming');
+  await button('5 min').click();
+  await button('Test sound').click();
+  await expect.poll(sound).toBeGreaterThan(.01);
+  await button('Start focus').click();
+  await expect(page.locator('.focus-panel h3')).toHaveText('Gaming');
+  await button('Pause').click();
+  expect(await page.evaluate(()=>window.bells.every(x=>x.state==='closed'))).toBe(true);
+  await button('Resume').click();
+  await page.keyboard.press('Escape');
+  await page.evaluate(()=>Object.defineProperty(document,'hidden',{value:true}));
+  await page.clock.setFixedTime(start+300000);
+  await expect(button('Stop alarm')).toBeVisible();
+  await expect.poll(sound).toBeGreaterThan(.01);
+  expect((await page.locator('.focus-alarm').boundingBox()).height).toBeLessThan(100);
+  expect(await page.evaluate(()=>window.alertsSent.length)).toBe(1);
+  if(process.env.VX_UI_SHOTS)await page.screenshot({path:'release/Alarm-320.png'});
+  await button('Stop alarm').click();
+  expect(await page.evaluate(()=>window.bells.every(x=>x.state==='closed'))).toBe(true);
+  await page.reload();
+  await expect(page.locator('.session-chip')).toContainText('Finished');
+  await expect(page.locator('.focus-alarm')).toHaveCount(0);
+});
+
+test('Alarm respects mute, reset, existing edits and iPhone setup',async({page})=>{
+  const start = Date.parse('2026-12-11T04:47:15Z');
+  await page.clock.setFixedTime(start);
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(()=>Object.defineProperty(navigator,'userAgent',{value:'iPhone'}));
+  await page.goto('/');
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Enter dashboard').click();
+  await button('Focus').click();
+  await button('Alarm on').click();
+  await button('5 min').click();
+  await button('Start focus').click();
+  await expect(page.locator('[data-clock]')).toHaveAttribute('href','shortcuts://run-shortcut?name=VALDRAEX%20Timer&input=text&text=300');
+  await page.clock.setFixedTime(start+45000);
+  await expect(page.locator('[data-clock]')).toHaveAttribute('href',/text=255$/);
+  await expect(page.locator('.clock-help')).toContainText('VALDRAEX Timer');
+  page.once('dialog',d=>d.accept());
+  await button('Reset').click();
+  await expect(button('Alarm off')).toBeVisible();
+  await expect(page.locator('.session-chip')).toBeHidden();
+  await button('5 min').click();
+  await button('Start focus').click();
+  if(process.env.VX_UI_SHOTS)await page.screenshot({path:'release/Alarm-iOS.png'});
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('searchbox').fill('analytics');
+  await page.clock.setFixedTime(start+345000);
+  await expect(button('Dismiss')).toBeVisible();
+  await expect(button('Stop alarm')).toHaveCount(0);
+  await button('Dismiss').click();
+  await expect(page.getByRole('searchbox')).toHaveValue('analytics');
+});
+
 test('each of the 32 icon tiles contains visible artwork', async () => {
   for (const sheet of ['relics', 'emblems']) {
     const atlas = sharp('public/os/' + sheet + '.webp');

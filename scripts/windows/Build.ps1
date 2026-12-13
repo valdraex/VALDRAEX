@@ -38,12 +38,12 @@ fs.writeFileSync(file,src.replaceAll('location.protocol',"'file:'"));
 if($LASTEXITCODE){throw 'Asset build failed'}
 $notices=Get-Content -LiteralPath "$sdk/LICENSE.txt","$sdk/NOTICE.txt",'public/os/inter-LICENSE.txt','public/os/cinzel-LICENSE.txt','node_modules/lucide-react/LICENSE' -Raw
 [IO.File]::WriteAllText((Join-Path $pwd "$work/notices.txt"),($notices -join [Environment]::NewLine))
-$argsList=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/out:release/VALDRAEX-Focus.exe',
+$argsList=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001','/out:release/VALDRAEX-Alarm.exe',
   "/win32icon:$work/valdraex.ico",'/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll',
   "/reference:$core","/reference:$forms","/resource:$core,Microsoft.Web.WebView2.Core.dll",
   "/resource:$forms,Microsoft.Web.WebView2.WinForms.dll","/resource:$loader,WebView2Loader.dll",
   "/resource:$work/offline.html,offline.html","/resource:$work/notices.txt,notices.txt",'scripts/windows/Valdraex.cs')
 $argsList=$argsList | ForEach-Object { if($_.StartsWith('/')) { '/' + $_.Substring(1).Replace('/','\') } else { $_.Replace('/','\') } }; & $compiler @argsList
 if($LASTEXITCODE){throw 'Windows compilation failed'}
-Get-Item release/VALDRAEX-Focus.exe | Select-Object Name,Length
-Get-FileHash release/VALDRAEX-Focus.exe
+Get-Item release/VALDRAEX-Alarm.exe | Select-Object Name,Length
+Get-FileHash release/VALDRAEX-Alarm.exe

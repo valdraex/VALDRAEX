@@ -1,9 +1,112 @@
 // Shared by the hosted app and single-file edition. The clock belongs to this
 // tab and account. A timer can never check a task or modify a discipline score.
-export function createControls({root, modal, dialog, notice, icon, esc, open, owner, pages, groups, today}) {
+// Schedule sound on the audio clock at Start, independent of the display loop.
+// The desktop host has a separate wall clock that keeps running when minimized.
+function focusSound(notice) {
+  const native = window.vxNativeAlarm && window.chrome?.webview;
+  let context, target = 0, scheduledAt = 0, cleanup;
+  function stop() {
+    clearTimeout(cleanup);
+    if (native && target) native.postMessage('vx-focus:0');
+    target = 0;
+    if (context) context.close().catch(()=>{});
+    context = null;
+  }
+  function unable() {
+    notice('Sound unavailable. Use a device timer as a backup.');
+  }
+  function unlock() {
+    if (context && context.state !== 'running') context.resume().catch(unable);
+  }
+  function play(end) {
+    const test = !end;
+    if (!test) stop();
+    if (native) {
+      if (!test) target = end;
+      native.postMessage('vx-focus:'+(test?'test':end));
+      return;
+    }
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      context ??= new Audio();
+      unlock();
+      const start = context.currentTime + Math.max(0, (end - Date.now()) / 1000);
+      if (!test) {
+        target = end;
+        scheduledAt = start;
+      }
+      // A soft attack and a decaying upper note keep the repeating bell distinct.
+      for (let i = 0; i < (test ? 1 : 5); i++) {
+        [659.25, 880, 1318.51].forEach((hz, j) => {
+          const at = start + i*2 + j*.155;
+          const note = context.createOscillator(), envelope = context.createGain();
+          note.frequency.value = hz;
+          envelope.gain.setValueAtTime(0, at);
+          envelope.gain.linearRampToValueAtTime(j===2 ? .12 : .22, at+.012);
+          envelope.gain.exponentialRampToValueAtTime(.0001, at+.85);
+          note.connect(envelope).connect(context.destination);
+          note.start(at);
+          note.stop(at+.9);
+        });
+      }
+      if (test && !target) {
+        clearTimeout(cleanup);
+        cleanup = setTimeout(stop, 1600);
+      }
+    } catch { stop(); unable(); }
+  }
+  function finish(end) {
+    // Catch up if the device suspended the audio clock while the timer elapsed.
+    if ((!native && context?.currentTime + .15 < scheduledAt) || target !== end) play(Date.now());
+    cleanup = setTimeout(stop, 10000);
+  }
+  return {play, stop, finish, unlock, desktop:!!native};
+}
+
+export function createControls({root, modal, dialog, notice, icon, esc, open, owner, pages, groups, today, notificationMode, systemReminder}) {
   const durations = [5, 15, 25, 45];
   const key = () => 'valdraex.focus.v1.' + owner();
-  let activeKey, session, lastTime;
+  const sound = focusSound(notice);
+  const apple = /iP(hone|ad|od)/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  let activeKey, session, lastTime, alarmCard, enabled = true, deadline;
+  const soundKey = () => 'valdraex.alarm.' + owner();
+  function placeAlarm() {
+    if (!alarmCard) return;
+    const host = modal.open ? modal : document.body;
+    if (alarmCard.parentNode !== host) host.prepend(alarmCard);
+  }
+  const observer = new MutationObserver(placeAlarm);
+  function silence() {
+    clearTimeout(deadline);
+    sound.stop();
+    observer.disconnect();
+    alarmCard?.remove();
+    alarmCard = null;
+  }
+  function schedule() {
+    silence();
+    if (!session?.end || session.alerted || !seconds()) return;
+    if (enabled) sound.play(session.end);
+    deadline = setTimeout(tick, Math.max(0, session.end-Date.now()));
+  }
+  function complete() {
+    session.alerted = true;
+    persist();
+    const fresh = Date.now() - session.end < 30000;
+    const ring = enabled && fresh;
+    if (ring) sound.finish(session.end);
+    else sound.stop();
+    alarmCard = document.createElement('div');
+    alarmCard.className = 'focus-alarm';
+    alarmCard.setAttribute('role','alert');
+    alarmCard.innerHTML = icon('Bell')+'<strong>Time’s up</strong><button type="button" class="primary">'+(ring?'Stop alarm':'Dismiss')+'</button>';
+    alarmCard.querySelector('button').onclick = silence;
+    placeAlarm();
+    observer.observe(modal,{attributes:true,attributeFilter:['open'],childList:true});
+    if (ring && !sound.desktop && (document.hidden || !document.hasFocus()) && notificationMode()==='granted') {
+      systemReminder('VALDRÆX · Time’s up','Your focus session has ended.','vx-focus-'+session.end).catch(()=>{});
+    }
+  }
   const seconds = () => session?.end
     ? Math.max(0, Math.min(session.minutes*60, Math.ceil((session.end - Date.now()) / 1000)))
     : session?.remaining ?? 0;
@@ -13,19 +116,29 @@ export function createControls({root, modal, dialog, notice, icon, esc, open, ow
     if (key() === activeKey) return;
     activeKey = key();
     session = null;
+    enabled = true;
+    try {
+      enabled = localStorage.getItem(soundKey()) !== 'off';
+    } catch { /* Use the default on private devices. */ }
     try {
       const item = JSON.parse(sessionStorage.getItem(activeKey));
       if (item && durations.includes(item.minutes) && typeof item.title === 'string' &&
         Number.isFinite(item.end) && Number.isInteger(item.remaining) &&
-        item.remaining >= 0 && item.remaining <= item.minutes*60) session = item;
+        item.remaining >= 0 && item.remaining <= item.minutes*60 && item.end>=0 &&
+        item.end<=Date.now()+item.minutes*60000+1000) session = item;
     } catch { /* Storage can be unavailable in a private tab. */ }
     lastTime = seconds();
+    schedule();
   }
-  function save() {
+  function persist() {
     try {
       if (session) sessionStorage.setItem(activeKey, JSON.stringify(session));
       else sessionStorage.removeItem(activeKey);
     } catch { notice('Focus timer is available until you reload this tab.'); }
+  }
+  function save() {
+    persist();
+    schedule();
     tick();
   }
   function displayDigits(el, value) {
@@ -50,10 +163,13 @@ export function createControls({root, modal, dialog, notice, icon, esc, open, ow
       paintTime(panel, left, session.minutes);
       if (finished && lastTime) drawFocus();
     }
-    if (finished && lastTime) notice('Focus session complete. Review your checklist when ready.');
+    if (finished && session.end && !session.alerted) complete();
     lastTime = left;
   }
+  const clockLink = left => 'shortcuts://run-shortcut?name=VALDRAEX%20Timer&input=text&text='+left;
   function paintTime(panel, left, minutes) {
+    const link = panel.querySelector('[data-clock]');
+    if (link) link.href=clockLink(left);
     const clock = panel.querySelector('.focus-clock');
     displayDigits(clock.firstElementChild, Math.floor(left/60));
     displayDigits(clock.lastElementChild, left%60);
@@ -62,6 +178,7 @@ export function createControls({root, modal, dialog, notice, icon, esc, open, ow
   }
   function focus() {
     restore();
+    sound.unlock();
     dialog('Focus session', '<section class="focus-panel"></section>', null, drawFocus);
   }
   function drawFocus() {
@@ -77,11 +194,45 @@ export function createControls({root, modal, dialog, notice, icon, esc, open, ow
       '<div class="focus-clock" role="timer">'+digits+':'+digits+'</div><strong role="status">'+label+'</strong></div></div>'+
       (session ? '<h3>'+esc(session.title)+'</h3>' :
       '<label>Focus on<select id="focus-topic">'+tasks.map((t,i)=>'<option value="'+i+'">'+esc(t.group+' · '+t.name)+'</option>').join('')+
-      '<option value="">Free focus</option></select></label><div class="durations" role="group" aria-label="Minutes">'+
+      '<option value="gaming">Gaming</option><option value="">Free focus</option></select></label><div class="durations" role="group" aria-label="Minutes">'+
       durations.map(n=>'<button type="button" data-length="'+n+'" aria-pressed="'+(n===minutes)+'">'+n+' min</button>').join('')+'</div>')+
+      (finished?'':'<div class="alarm-tools"><button type="button" data-sound aria-pressed="'+enabled+'">'+icon('Bell')+'Alarm '+(enabled?'on':'off')+'</button>'+
+      '<button type="button" data-test-sound>Test sound</button></div>')+
       '<div class="session-actions">'+(session?'<button type="button" data-reset>'+(finished?'New session':'Reset')+'</button>':'')+
       '<button type="button" class="primary" data-run>'+(!session?'Start focus':finished?'View protocols':running?'Pause':'Resume')+'</button></div>'+
-      '<small>'+(finished?'Tasks stay unchecked until you record them.':'You can close this panel. The timer stays in this tab.')+'</small>';
+      (apple && running ? '<a data-clock>Run Clock shortcut</a>' : '')+
+      '<small>'+(finished?'Tasks stay unchecked until you record them.':sound.desktop?'Keep VALDRÆX running. You can minimize it.':
+        apple?'Before switching apps, set a timer with Siri or run the Clock shortcut.':
+        'Keep this tab open. For a sleeping device, also set a Clock timer.')+'</small>'+
+      (!finished && apple ? '<details class="clock-help"><summary>Set up the iPhone Clock shortcut</summary>In Shortcuts, create <b>VALDRAEX Timer</b>. Add <b>Get Numbers from Input</b> using Shortcut Input, then <b>Start Timer</b> with Numbers in seconds. Start Focus and tap <b>Run Clock shortcut</b> once. Pause and reset Clock separately.</details>':'')+
+      (!finished && !sound.desktop && notificationMode()==='default' ? '<button type="button" data-notify'+(enabled?'':' hidden')+'>Enable system notifications</button>':'');
+    const toggle = panel.querySelector('[data-sound]');
+    if (toggle) {
+      toggle.onclick = () => {
+        enabled = !enabled;
+        try { localStorage.setItem(soundKey(),enabled?'on':'off'); } catch { /* Per-tab preference still works. */ }
+        schedule();
+        toggle.setAttribute('aria-pressed',String(enabled));
+        toggle.innerHTML = icon('Bell')+'Alarm '+(enabled?'on':'off');
+        const notify = panel.querySelector('[data-notify]');
+        if (notify) notify.hidden = !enabled;
+      };
+      panel.querySelector('[data-test-sound]').onclick = () => sound.play(0);
+    }
+    const clock = panel.querySelector('[data-clock]');
+    if (clock) clock.onclick = e => {
+      const left = seconds();
+      if (!left) e.preventDefault();
+      else clock.href=clockLink(left);
+    };
+    const notify = panel.querySelector('[data-notify]');
+    if (notify) notify.onclick = async () => {
+      try {
+        const result = await Notification.requestPermission();
+        if (result!=='default') notify.remove();
+        notice(result==='granted'?'Focus notifications enabled.':'Notifications are off. You can still use sound.');
+      } catch { notice('Notifications are unavailable here. You can still use sound.'); }
+    };
     let choice = minutes;
     paintTime(panel,session?left:minutes*60,minutes);
     panel.querySelectorAll('[data-length]').forEach(b => b.onclick = () => {
@@ -108,7 +259,7 @@ export function createControls({root, modal, dialog, notice, icon, esc, open, ow
       }
       if (!session) {
         const selected = panel.querySelector('select').value;
-        session = {title: tasks[selected]?.name || 'Free focus', date:today(), task:tasks[selected]?.id, minutes:choice, remaining:choice*60, end:0};
+        session = {title: selected==='gaming'?'Gaming':tasks[selected]?.name || 'Free focus', date:today(), task:tasks[selected]?.id, minutes:choice, remaining:choice*60, end:0};
       }
       if (session.end) {
         session.remaining = seconds();
@@ -185,7 +336,8 @@ export function createControls({root, modal, dialog, notice, icon, esc, open, ow
       shortcuts();
     }
   });
-  setInterval(()=>{if(!document.hidden && session)tick()},1000);
+  document.addEventListener('click',()=>{if(session?.end && !session.alerted)sound.unlock()},true);
+  setInterval(()=>{if(session && !session.alerted && session.end)tick()},1000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
   return {tick, focus, shortcuts, searchButton:
     '<button type="button" class="command-trigger glass-button" data-act="shortcuts" title="Quick access" aria-label="Quick access" aria-keyshortcuts="Control+k Meta+k">'+lens+
