@@ -10,12 +10,17 @@
     "start": "next start",
     "offline": "node serve.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "node --check public/os/core.mjs && node --check public/os/ui.mjs && node --check public/sw.js",
-    "test": "node --test tests/core.test.mjs tests/records.test.mjs"
+    "lint": "node --check public/os/core.mjs && node --check public/os/ui.mjs && node --check public/os/controls.mjs && node --check public/sw.js",
+    "test": "node --test tests/core.test.mjs tests/records.test.mjs",
+    "test:ui": "playwright test --config playwright.config.mjs",
+    "icons:build": "node scripts/haki/insignia.cjs"
   },
   "dependencies": {
+    "@gsap/react": "^2.1.0",
+    "@number-flow/react": "^0.6.2",
     "@supabase/supabase-js": "2.120.0",
     "firebase": "^12.7.0",
+    "gsap": "^3.13.0",
     "lucide-react": "^0.562.0",
     "motion": "^12.23.0",
     "next": "^16.1.0",
@@ -25,10 +30,14 @@
     "recharts": "^3.6.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "shadcn": "^4.24.1",
+    "sharp": "0.35.6",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.0"
   }

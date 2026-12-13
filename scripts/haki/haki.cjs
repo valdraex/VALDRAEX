@@ -1,5 +1,5 @@
 // Rendered in Higgsfield with Sharp. Original procedural artwork.
-const sharp=require(require.resolve("sharp",{paths:[__dirname,"/usr/local/lib/node_modules/sharp-cli"]}));
+const sharp=require('sharp');
 
 // Impact sheet. Same paths across frames, with a travelling head and trailing embers.
 const W=448,H=168,count=16

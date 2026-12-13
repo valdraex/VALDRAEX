@@ -1410,3 +1410,179 @@ aside nav button.active i.relic{filter:drop-shadow(0 2px 6px #faac3766)}
  .quest summary>:first-child{font-size:14px}
  .quest .task select{max-width:94px}
 }
+
+/* Watch and navigation. The clock and keyboard shortcuts also work offline. */
+vx-counter, vx-keys {display:inline-block;vertical-align:baseline;font-variant-numeric:tabular-nums}
+vx-counter number-flow-react{--number-flow-mask-height:.11em;--number-flow-mask-width:.05em;line-height:inherit}
+.top .command-trigger{padding:0 10px 0 14px;gap:10px;font-size:13px;font-weight:500;border-radius:30px;color:var(--muted)}
+.command-trigger svg{color:var(--fg)}
+.vx-key-group{display:flex;gap:3px}
+.vx-key{font:550 11px/20px Inter,sans-serif;text-align:center;min-width:20px;padding:0 4px;border-radius:5px;background:var(--wash);border:1px solid var(--border);box-shadow:0 1px 1px #0002}
+.top-controls{min-width:0}
+.session-chip:not([hidden]){display:flex;gap:5px;align-items:center;color:var(--gold);border-color:#d5a15b75;border-radius:50px;min-height:40px;padding:6px 11px;font-size:13px;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.top .session-chip i.relic{width:19px;height:19px}
+#clock{margin-left:9px;font-variant-numeric:tabular-nums}
+body .today-view .heading{padding:24px 29px;gap:21px;border-radius:21px}
+body .today-view .heading .chapter{font-size:10px;letter-spacing:.17em;gap:7px;margin-bottom:10px}
+body .today-view .heading #greeting{font:510 clamp(21px,1.85vw,30px)/1.18 Inter,system-ui,sans-serif;letter-spacing:-.045em;max-width:22ch;color:#fff9ee}
+#greeting em{display:block;font:700 clamp(41px,4.2vw,75px)/1.15 Cinzel,Georgia,serif;color:#ffe1a5;letter-spacing:-.035em;width:fit-content;max-width:100%;text-shadow:0 1px 12px #0008}
+body .today-view .heading .sub{font-size:14px;font-weight:480;color:#f7edda;margin-top:2px}
+.today-actions .action-detail{margin-left:-5px}
+.today-actions button.primary.glass-button{background:linear-gradient(135deg,#ffefc4 0%,#efc37c 72%,#ffd998);color:#281808;box-shadow:0 4px 18px #e5ad4629,inset 0 1px 1px #fff9}
+body .today-actions .glass-button:not(.primary){border-color:#fff3;background:linear-gradient(155deg,#ffffff18,#ffffff02 60%,#ffffff0f),#101015c9}
+body .today-actions .glass-button:not(.primary):hover{background-color:#2c2825eb}
+.today-actions .glass-button{border-radius:24px;font-size:13px;padding-inline:16px;min-height:43px}
+.today-actions .round.glass-button{padding:0}
+.today-actions .glass-button i.relic{width:19px;height:19px}
+.discipline-hero{background:radial-gradient(ellipse 380px 180px at 0% 15%,#ce99401a,transparent 95%),var(--panel);border-radius:19px}
+.discipline-hero .scorebox{gap:17px}
+.discipline-hero .scorebox strong{font-size:15px;letter-spacing:-.025em}
+.dial{position:relative;margin:4px;box-shadow:0 0 18px color-mix(in srgb,var(--tone) 10%,transparent)}
+.dial:before,.watch:before{content:"";position:absolute;pointer-events:none;border-radius:50%;inset:-6px;background:repeating-conic-gradient(var(--gold) 0 1deg,transparent 1deg 6deg);mask:radial-gradient(closest-side,transparent 91%,black 94%);opacity:.61}
+.dial b{line-height:1.16}
+.measures small i.relic{width:21px;height:21px}
+.measures .big{font-weight:620;font-size:clamp(23px,2.05vw,34px);line-height:1.12}
+body .route-strip{min-height:52px;background:linear-gradient(110deg,#df982512,transparent 40%,#e6ac4210),var(--panel);border-radius:16px;gap:12px}
+.route-strip .sea-trail{position:relative;flex:1;min-width:24px;display:flex;align-items:center;height:25px;margin-inline:15px}
+.route-strip .sea-trail progress{height:3px;background:var(--border);margin:0;min-width:0}
+.route-strip .sea-trail::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(3px 3px at center,var(--gold) 65%,transparent) 0 center/25% 100% repeat-x;opacity:.85}
+.route-strip .sea-trail i.relic{position:absolute;left:var(--sailed);margin-left:-16px;bottom:0;width:32px;height:32px;filter:drop-shadow(0 2px 5px #0006)}
+.route-strip .sea-trail:after{position:absolute;content:"";height:6px;width:6px;right:-2px;background:var(--gold);transform:rotate(45deg)}
+.route-strip b{font-family:Cinzel,Georgia,serif;font-weight:720;letter-spacing:.035em}
+.protocol-progress{display:block;position:absolute;right:0;bottom:-1px;left:0;transform-origin:left;transform:scaleX(var(--portion));height:2px;background:linear-gradient(90deg,#31ab88,#8ceac4);pointer-events:none}
+.protocol.in-window .tile{box-shadow:inset 0 1px 1px #fff2,0 0 14px color-mix(in srgb,var(--tone) 13%,transparent)}
+.protocol .phase.Active:before{content:"";display:inline-block;background:currentColor;border-radius:100%;width:5px;height:5px;margin:0 6px 2px 0;box-shadow:0 0 8px currentColor}
+body[data-page=Protocols] .heading{align-items:center}
+.day-meter{display:flex;align-items:center;gap:9px}
+.day-meter button{min-height:43px;border-radius:30px}
+.day-meter .formula-readout{padding:7px 13px;font-weight:680;font-size:17px;letter-spacing:-.035em;color:var(--tone);background:color-mix(in srgb,var(--tone) 9%,var(--panel));border-color:color-mix(in srgb,var(--tone) 28%,transparent)}
+.day-meter .glass-button{padding:6px 13px}
+.quest{scroll-margin:18px 0 108px}
+.quest .task.onTime,.quest .task.late{background:linear-gradient(90deg,#3fd9a309,transparent 85%)}
+.quest .task .relic-LockKeyhole{opacity:.8}
+.quest .task.onTime>small{color:var(--green)}
+.quest .task.late>small{color:var(--gold)}
+.quest .task .relic-CircleCheck{filter:drop-shadow(0 2px 4px #39c5b140)}
+/* Searchable list */
+#modal:has(.command-list){width:min(540px,96vw);padding:18px;overflow:hidden}
+#modal:has(.command-list) header{margin:0 0 11px 4px}
+.command-search{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:14px;background:var(--field);padding-left:14px;color:var(--muted)}
+.command-search:focus-within{border-color:var(--gold)}
+.command-search input{flex:1;border:0;padding:13px 8px 13px 2px;box-shadow:none!important;outline:0;background:transparent;color:var(--fg)}
+.command-list{overflow-y:auto;overscroll-behavior:contain;max-height:min(46dvh,430px);scrollbar-width:thin}
+.command-list h3{color:var(--gold);font-size:10px;font-weight:680;text-transform:uppercase;letter-spacing:.16em;margin:12px 10px 5px}
+.command-list button{width:100%;display:flex;gap:12px;align-items:center;text-align:left;border:1px solid transparent;background:none;border-radius:12px;padding:9px 11px}
+.command-list button i.relic{width:27px;height:27px}
+.command-list button svg{color:var(--muted);width:16px}
+.command-list button span{flex:1;overflow-wrap:anywhere}
+.command-list button:is(:hover,:focus-visible){background:var(--wash);color:var(--gold);border-color:var(--border);outline-offset:-2px}
+.key-hint{text-align:center;font-size:11px}
+/* Focus watch */
+#modal:has(.focus-panel){width:min(456px,96vw);background:var(--panel);padding:0;overflow-x:hidden;isolation:isolate}
+#modal:has(.focus-panel) header{padding:13px 19px 0;margin:0 0 min(65px,7dvh);color:white;text-shadow:0 2px 6px #000}
+#modal:has(.focus-panel) #close{background:#111118b3;color:white;border-color:#fff4}
+#modal:has(.focus-panel)::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:min(255px,32dvh);background:linear-gradient(#050913de,transparent 32%,#0b0a1366 53%,var(--panel) 95%),var(--zoro) center 45%/max(115%,490px) auto no-repeat;pointer-events:none}
+.focus-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:15px;padding:0 24px 22px}
+.focus-panel .watch{position:relative;display:grid;place-items:stretch;isolation:isolate;margin:21px auto;width:min(213px,56vw,32dvh);aspect-ratio:1;border-radius:50%;padding:5px;box-shadow:0 0 0 4px #16141c,0 0 0 5px #fee0a57a,0 0 0 15px #101017ac,0 0 0 16px #ffda973b,0 14px 34px #05030b80;background:conic-gradient(#ffe9b9,#d5a254 var(--remaining),#332c2a var(--remaining))}
+.focus-panel .watch.running{background:conic-gradient(#bffff1,#4acbb3 var(--remaining),#332c2a var(--remaining))}
+.focus-panel .watch::before{opacity:1;inset:-13px;--gold:#ffdfa1;mask:radial-gradient(closest-side,transparent 95%,black 96%)}
+.watch-face{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;border-radius:50%;color:#fff6e6;background:radial-gradient(ellipse at 50% -40%,#54392d,#211c20 47%,#100f16 81%);box-shadow:inset 0 0 0 4px #0005,inset 0 0 0 5px #ecc38733}
+.watch-face i.relic{width:clamp(22px,4.4dvh,37px);height:clamp(22px,4.4dvh,37px)}
+.watch-face strong{font-size:10px;text-transform:uppercase;letter-spacing:.18em;color:#ffdc9d}
+.running .watch-face strong{color:#8bfadd}
+.focus-clock{display:flex;align-items:center;font:640 min(46px,11vw,6.4dvh)/1.12 Inter,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.focus-clock vx-counter{min-width:2ch;text-align:center}
+.focus-panel h3{font-size:19px;text-align:center;overflow-wrap:anywhere;letter-spacing:-.025em}
+.focus-panel label{font-weight:520}
+.focus-panel label select{width:100%;min-height:44px;text-overflow:ellipsis}
+.durations,.session-actions{display:flex;gap:7px}
+.durations button,.session-actions button{flex:1;min-height:44px;white-space:nowrap;padding-inline:4px}
+.durations button{font-size:13px}
+.durations [aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--panel))}
+.session-actions .primary{flex:2;font-size:15px}
+.focus-panel small{font-size:12px;text-align:center}
+@media(min-width:741px) and (max-width:1140px){
+ .today-actions button.glass-button{padding-inline:12px}
+ .top .command-trigger span,.top .command-trigger vx-keys{display:none}
+ .top .command-trigger{padding:0;min-width:42px}
+}
+@media(max-width:740px){
+ .top .command-trigger{border-radius:50%;width:40px;min-height:40px;padding:0;color:var(--fg)}
+ .command-trigger span,.command-trigger vx-keys,.today-actions .action-detail{display:none}
+ #clock{display:none}
+ .top .session-chip:not([hidden]){padding:6px 9px;font-size:11px}
+ .session-chip i.relic{display:none}
+ .top .mobile-brand{font-size:14px}
+ .top .top-controls{gap:5px}
+ .top:has(.login-control,.session-chip:not([hidden])) .mobile-brand{font-size:0;gap:0}
+ body .today-view .heading{padding:18px 14px 14px;gap:23px}
+ body .today-view .heading .chapter{font-size:8px;letter-spacing:.11em;margin-bottom:10px}
+ body .today-view .heading #greeting{font-size:clamp(16px,4.5vw,23px);max-width:15ch;line-height:1.3}
+ #greeting em{font-size:clamp(26px,7vw,40px);margin:1px 0 6px}
+ body .today-view .heading .sub{font-size:11px}
+ body .today-view .heading button.haki-trigger{top:13px;right:12px}
+ body .today-actions{gap:5px;flex-wrap:nowrap}
+ body .today-actions button.glass-button{gap:4px;min-width:0;min-height:40px;font-size:12px;padding-inline:9px}
+ body .today-actions button.glass-button:not(.round){flex:1 0 auto}
+ body .today-actions button.round.glass-button{padding:0;flex:none;width:40px}
+ body .today-actions .glass-button i.relic{width:16px;height:16px}
+ body .route-strip{padding:8px 12px;gap:7px;min-height:46px}
+ .route-strip b{font-size:12px;letter-spacing:0}
+ .route-strip .sea-trail{margin-inline:9px}
+ .route-strip .sea-trail i.relic{width:26px;height:26px;margin-left:-13px}
+ .route-strip span{font-size:10px}
+ .route-strip .sea-trail:after{width:4px;height:4px}
+ .discipline-hero .scorebox{gap:17px;padding:13px 16px}
+ .discipline-hero .measures small{font-size:10px}
+ .measures>div{padding-block:9px}
+ body[data-page=Protocols] .heading{flex-wrap:nowrap;gap:6px}
+ body[data-page=Protocols] .heading h1{font-size:clamp(22px,6vw,34px)}
+ .day-meter{display:grid;gap:4px;justify-items:stretch}
+ .day-meter button{min-height:38px}
+ .day-meter .formula-readout{font-size:15px;padding:4px}
+ .day-meter button.glass-button{gap:4px;font-size:12px;padding:4px 10px}
+ .day-meter button.glass-button i.relic{width:18px;height:18px}
+ #modal:has(.focus-panel,.command-list){width:100%;margin:auto 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ #modal:has(.command-list){padding-bottom:max(16px,env(safe-area-inset-bottom));max-height:94dvh}
+ .key-hint{display:none}
+ .command-search input,.focus-panel label select{font-size:16px}
+ .focus-panel{padding-inline:16px}
+ .durations button{font-size:12px}
+}
+@media(max-width:420px){
+ .top:has(.session-chip:not([hidden])) .mobile-brand{display:none}
+ .top:has(.session-chip:not([hidden])){justify-content:center}
+ .top:has(.session-chip:not([hidden])) .top-controls{gap:4px}
+ .top:has(.session-chip:not([hidden])) .session-chip{padding-inline:6px}
+ .top:has(.session-chip:not([hidden])) .login-control{padding-inline:8px}
+ .top:has(.session-chip:not([hidden])) .login-control i{display:none}
+ .top:has(.session-chip:not([hidden])) :is(.round,.command-trigger){width:37px}
+}
+@media(max-width:380px){
+ .top .mobile-brand{font-size:0;gap:0}
+ body .today-actions button.glass-button:not(.round){padding-inline:6px;font-size:11px}
+ body .route-strip{gap:5px;padding-inline:9px}
+ .route-strip span{font-size:9px}
+ .discipline-hero .measures small{font-size:9px}
+}
+@media(max-height:550px){
+ .focus-panel{gap:10px}
+ .watch-face i.relic,.key-hint{display:none}
+ .command-list{max-height:calc(90dvh - 155px)}
+}
+.quest .task:focus{outline:1px solid var(--gold);outline-offset:2px;background:color-mix(in srgb,var(--gold) 10%,transparent);border-radius:9px}
+#toast{width:max-content;max-width:calc(100vw - 28px);pointer-events:none;box-shadow:0 5px 22px #0004}
+.protocol:hover{background:linear-gradient(90deg,transparent,var(--wash) 30%,var(--wash) 70%,transparent)}
+@media(max-width:740px){
+ #toast{bottom:calc(95px + env(safe-area-inset-bottom));font-size:12px}
+ .quest .task{scroll-margin:40px 0 128px}
+}
+@media(min-width:389px) and (max-width:740px){
+ .top:has(.login-control):not(:has(.session-chip:not([hidden]))) .mobile-brand{font-size:13px;gap:5px}
+}
+@media(min-width:441px) and (max-width:740px){
+ .top:not(:has(.login-control,.session-chip:not([hidden]))) #clock{display:block}
+}
+@media(max-width:350px){
+ .streak-detail{display:none}
+}

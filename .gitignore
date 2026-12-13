@@ -6,4 +6,5 @@ node_modules/
 .env*
 !.env.example
 *.tsbuildinfo
+test-results/valdraex-ui/
 next-env.d.ts

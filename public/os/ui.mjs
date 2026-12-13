@@ -1,4 +1,5 @@
 import {symbols} from './icons.mjs';
+import {createControls} from './controls.mjs';
 import {adjusted,clockNow,setClock,timedDay,windowFor,evaluateDay,evaluateGroup,recordTask,ranks,distances,voyage,template, newDay, today, offset, weekday, score, applicable, history, streak, nyTime, istTime, stats, net, risk} from './core.mjs';
 const root = document.querySelector('#root'), modal = document.querySelector('#modal');
 let scope = 'device', db = {}, day = today(), screen = 'Home', section = 'Trades', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
@@ -88,7 +89,12 @@ const icon = key => {
 };
 const button = (label, act, arg = '', cls = '') => '<button class="'+cls+'" data-act="'+act+'" data-arg="'+esc(arg)+'">'+label+'</button>';
 const card = (title, body, action = '') => '<section class="card"><header><h2>'+title+'</h2>'+action+'</header>'+body+'</section>';
-const metric = (label, val, glyph) => '<div><small>'+(glyph ? icon(glyph) : '')+label+'</small><div class="big">'+val+'</div></div>';
+const rolling = (text,from) => {
+  const match = /^(\d+)(%|d)$/.exec(text);
+  const start=Number.isFinite(from)?from:lastPage!==screen?0:match?.[1];
+  return match ? '<vx-counter data-value="'+match[1]+'" data-unit="'+match[2]+'" data-start="'+start+'">'+text+'</vx-counter>' : text;
+};
+const metric = (label, val, glyph) => '<div><small>'+(glyph ? icon(glyph) : '')+label+'</small><div class="big">'+(glyph?rolling(val):val)+'</div></div>';
 const line = (label, val) => '<div class="metricline line"><span>'+label+'</span><b>'+val+'</b></div>';
 const empty = s => '<p class="empty">'+s+'</p>';
 const tabs = (values, active, act) => '<div class="tabs">'+values.map(v => button(v, act, v, v === active ? 'active': '')).join('')+'</div>';
@@ -142,8 +148,9 @@ function updateScene(){
     ? {morning:'waikato', afternoon:'chamonix', evening:'alpenglow', night:'stars'}[current] : choice;
   if (document.body.dataset.scene !== scene)document.body.dataset.scene = scene;
   const hello = document.querySelector('#greeting');
-  const greeting = 'Good '+(current === 'night' ? 'evening' : current)+', '+(prefs().name||'Captain');
-  if (hello && hello.textContent !== greeting)hello.textContent = greeting;
+  const greeting = 'Good '+(current === 'night' ? 'evening' : current)+', ';
+  const name = prefs().name||'Captain';
+  if (hello && hello.textContent !== greeting+name)hello.innerHTML=greeting+'<em>'+esc(name)+'</em>';
 }
 function chooseScene(){
   dialog('Backgrounds', '<div class="scene-grid">'+Object.entries(scenes).map(([key,name]) =>
@@ -167,10 +174,10 @@ function home(){
   const d = db['day~'+today()], s = score(d), p = periods(), gs = d.groups.filter(g => applicable(d, g)), [done, total] = gs.reduce((a, g) => progress(g, d).map((n, i) => a[i]+n), [0, 0]), a = selected(), ts = journal().filter(t => a && t.account === a.id && t.date === today());
   const result=evaluateDay(d), route=voyage(rawDays(),journal());
   const hero = '<section class="hero discipline-hero">'+
-    '<button class="scorebox" data-act="formula"><span class="dial '+tone(s)+'" style="--arc:'+((s||0)*3.6)+'deg"><b>'+pct(s)+'</b></span><span><strong>Daily discipline</strong><small>'+done+' / '+total+' complete</small><small>'+(d.kind==='Rest'?'Rest day':result.final?'Final score':'Provisional')+'</small></span></button><div class="measures">'+
+    '<button class="scorebox" data-act="formula"><span class="dial '+tone(s)+'" style="--arc:'+((s||0)*3.6)+'deg"><b>'+rolling(pct(s),priorScore)+'</b></span><span><strong>Daily discipline</strong><small>'+done+' / '+total+' complete</small><small>'+(d.kind==='Rest'?'Rest day':result.final?'Final score':'Provisional')+'</small></span></button><div class="measures">'+
     metric('This week', pct(p.week), 'CalendarCheck')+
     metric('This month', pct(p.month), 'CalendarRange')+
-    metric('Current streak', p.current+'d', 'Flame')+
+    metric('<span><span class="streak-detail">Current </span>Streak</span>', p.current+'d', 'Flame')+
     metric('Best streak', p.best+'d', 'Trophy')+
     '</div></section>';
   const order=g=>{const x=evaluateGroup(d,g);return x.done===x.count?3:x.closed?2:x.active?0:1};
@@ -179,7 +186,7 @@ function home(){
     const glyph = protocolIcon(g.name), info=evaluateGroup(d,g);
     return button('<span class="tile '+glyph+'">'+icon(glyph)+'</span><span><strong>'+esc(g.name)+'</strong><small>'+
       esc(times(g, d.key).join(' – '))+'</small></span>'+statusLabel(info,true)+
-      '<small>'+n+' / '+t+'</small>'+icon('ChevronRight'), 'group', g.name, 'protocol')
+      '<small>'+n+' / '+t+'</small>'+icon('ChevronRight')+'<i aria-hidden="true" class="protocol-progress" style="--portion:'+(t?n/t:0)+'"></i>', 'group', g.name, 'protocol'+(info.active&&n<t?' in-window':''))
   }).join('');
   const jump = (dest,label='Open') => button(label+icon('ChevronRight'),'nav',dest,'jump');
   const modules = {
@@ -211,7 +218,7 @@ function protocol(){
           const v=d.states[t.id]||'Incomplete',done=v==='Done',disabled=locked||done||v==='N/A';
           const status=t.state==='missed' && v!=='Skipped'?'Missed':v;
           const stamp=t.at?istTime(new Date(t.at))+' IST · '+(t.state==='late'?'Late ':'On time ')+t.credit+'%':status;
-          return '<div class="task '+t.state+'">'+(disabled?icon(done?'CircleCheck':info.closed?'LockKeyhole':'Clock3'):button('<span class="sr">Complete '+esc(t.name)+'</span>','check',t.id,'check'))+
+          return '<div tabindex="-1" data-task-id="'+esc(t.id)+'" class="task '+t.state+'">'+(disabled?icon(done?'CircleCheck':info.closed?'LockKeyhole':'Clock3'):button('<span class="sr">Complete '+esc(t.name)+'</span>','check',t.id,'check'))+
             '<span>'+esc(t.name)+(t.priority==='High'?' <small class="gold">High priority</small>':'')+'</span>'+
             (disabled?'<small>'+esc(stamp)+'</small>':'<select aria-label="Status for '+esc(t.name)+'" data-state="'+esc(t.id)+'">'+opts(['Incomplete','Done','Skipped','Missed'],v)+'</select>')+'</div>'
         }).join('')+'</div></details>'
@@ -459,7 +466,7 @@ function render(){
   };
   const homeScreen = screen === 'Home';
   const round = (glyph, action, label, cls = '') => '<button class="round glass-button '+cls+'" aria-label="'+label+'" title="'+label+'" data-act="'+action+'">'+icon(glyph)+'</button>';
-  const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+navLabel(n)+'" '+
+  const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+(n==='Home'?'Home dashboard':navLabel(n))+'" '+
     (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+(n==='Trading'?'Trading<span class="nav-detail"> journal</span>':n==='Home'?'<span class="nav-detail">Dashboard</span><span class="nav-short">Home</span>':navLabel(n))+'</span></button>';
   const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile,Voyage:voyageMap};
   root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>PIRATE KING EDITION</small></div></div><nav aria-label="Workspace">'+
@@ -470,7 +477,7 @@ function render(){
     '</footer></aside><main class="'+(homeScreen ? 'today-view' : 'workspace-view')+'"><div class="top">'+
     '<span class="mobile-brand"><img src="/os/icon.svg" alt="">VALDRÆX</span><span class="status" role="status"><span class="dot"></span>'+ (
     cloud ? pending ? 'Syncing…' : syncIssue?'Sync paused':'Cloud workspace': 'Device workspace')+
-    '</span><div class="row top-controls">'+
+    '</span><div class="row top-controls">'+controls.searchButton+
     (window.vxAuthMethod === 'email' && !window.vxAuthenticated ? button(icon('Profile')+'Sign in','login','','glass-button login-control') : '')+
     '<time id="clock">'+
     istTime(new Date(clockNow()))+
@@ -492,11 +499,13 @@ function render(){
     '</h1><p class="sub muted">'+
     sub[screen]+
     '</p></div>'+(
-    homeScreen ? '<button type="button" data-act="haki" class="haki-trigger" aria-label="Play Haki" title="Play Haki">'+icon('Flame')+'Haki</button><div class="actions today-actions">'+button(icon('Pen')+' Journal entry', 'reflect', '', 'glass-button')+button(icon('Plus')+' Log trade', 'trade', '', 'primary glass-button')+round('SlidersHorizontal','dashboard','Customize Today')+'</div>': '')+
+    homeScreen ? '<button type="button" data-act="haki" class="haki-trigger" aria-label="Play Haki" title="Play Haki">'+icon('Flame')+'Haki</button><div class="actions today-actions">'+button(icon('Hourglass')+' Focus', 'focus', '', 'primary glass-button')+button(icon('Pen')+' Journal<span class="action-detail"> entry</span>', 'reflect', '', 'glass-button')+button(icon('Plus')+' Log trade', 'trade', '', 'glass-button')+round('SlidersHorizontal','dashboard','Customize Today')+'</div>':
+    screen==='Protocols'?'<div class="day-meter"><button class="formula-readout '+tone(score(rec()))+'" data-act="formula" aria-label="Daily discipline '+pct(score(rec()))+' · Scoring">'+rolling(pct(score(rec())),priorScore)+'</button>'+button(icon('Hourglass')+' Focus','focus','','glass-button')+'</div>':'')+
     '</div>'+(
     views[screen]())+
     '</main>';
   updateScene();
+  controls.tick();
   animateView();
   hydrateImages(root)
 }
@@ -1176,12 +1185,17 @@ async function changeState(key,val){
   const target=CSS.escape(key);
   root.querySelector(select?'[data-state="'+target+'"]':'[data-act=check][data-arg="'+target+'"]')?.focus({preventScroll:true})
 }
-function go(n){
+function go(n, reveal=false, taskId){
   const update = () => {
     screen = n;
     if (n !== 'Calendar')day = today();
     render();
     scrollTo(0,0);
+    if(taskId){
+      const row = root.querySelector('[data-task-id="'+CSS.escape(taskId)+'"]');
+      row?.focus({preventScroll:true});
+      row?.scrollIntoView({block:'center'});
+    } else if(reveal)root.querySelector('.quest[open] summary')?.scrollIntoView({block:'nearest'});
   };
   if (screen !== n && document.startViewTransition && prefs().motion !== 'Reduced' &&
     !matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -1204,9 +1218,13 @@ root.addEventListener('pointermove', e => {
 root.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if (!b)return;
-  const k = b.dataset.arg;
+  handleAction(b.dataset.act,b.dataset.arg,b);
+});
+function handleAction(action,k,b){
   try{
-    switch (b.dataset.act){
+    switch (action){
+      case 'shortcuts':controls.shortcuts();break;
+      case 'focus':controls.focus();break;
       case 'haki': playHaki();break;
       case 'formula':
         dialog('How scoring works','<p>Each applicable task has one vote. Weighted mode divides a protocol’s weight among its tasks. Daily completion divides completed tasks by all applicable tasks. Timed credit awards 100% on time and the saved rate in grace (default 75%). Skips and misses earn 0%.</p><p>In timed mode, unfinished tasks enter the provisional score at the scheduled end. The window locks one hour later. Scheduled rest days and non-applicable tasks are excluded. Weekly and monthly figures average elapsed scored days. Missing required days count as zero.</p><p>Streaks require the saved daily threshold. Settings and schedule changes apply tomorrow. Device records use your local clock. Only cloud submissions use server time.</p>');break;
@@ -1242,9 +1260,15 @@ root.addEventListener('click', e => {
         section = 'Trades';
         go('Trading');
         break;
+      case 'task':{
+        const group=controlsGroup(k);
+        expanded=group?.name||'';
+        go('Protocols',false,group?k:undefined);
+        break;
+      }
       case 'group':
         expanded = k;
-        go('Protocols');
+        go('Protocols',true);
         break;
       case 'reflect':
         reflect(k||today());
@@ -1364,7 +1388,7 @@ root.addEventListener('click', e => {
   }catch (err){
     report(err)
   }
-});
+}
 root.addEventListener('toggle', e => {
   if (e.target.tagName === 'DETAILS' && e.target.open){
     expanded = e.target.querySelector('summary').firstChild.textContent.trim()
@@ -1513,7 +1537,9 @@ function statusLabel(info,compact=false){
 }
 function routeStrip(r){
   const next=distances[r.rank+1], name=ranks[r.rank+1];
-  return button(icon('Ship')+'<b>'+ranks[r.rank]+'</b><span>'+r.days*100+' XP</span><progress aria-label="Rank progress" value="'+r.days+'" max="'+(next||r.days)+'"></progress><span>'+(next?next-r.days+' days to '+name:'Voyage complete')+'</span>'+icon('ChevronRight'),'nav','Voyage','route-strip');
+  const sailed=r.days-distances[r.rank],distance=next?next-distances[r.rank]:1;
+  const fraction=next?sailed/distance:1;
+  return button('<b>'+ranks[r.rank]+'</b><span>'+r.days*100+' XP</span><span class="sea-trail" style="--sailed:'+(fraction*100)+'%"><progress aria-label="Rank progress" value="'+(next?sailed:1)+'" max="'+distance+'"></progress>'+icon('Ship')+'</span><span>'+(next?next-r.days+((next-r.days)===1?' day to ':' days to ')+name:'Voyage complete')+'</span>'+icon('ChevronRight'),'nav','Voyage','route-strip');
 }
 function voyageMap(){
   if(prefs().progression==='Off')return card('Voyage paused','Change your progression setting to show the map.',button('Settings','settings'));
@@ -1555,9 +1581,9 @@ function animateView(){
     animateHeadline();
   }
   lastPage=screen;
-  if(dial){
-    const n=parseInt(dial.textContent),old=priorScore;priorScore=n;
-    if(full&&Number.isFinite(n)&&Number.isFinite(old)&&n!==old){
+  if(dial||screen==='Protocols'){
+    const n=Math.round(score(rec())??NaN),old=priorScore;priorScore=n;
+    if(dial&&!customElements.get('vx-counter')&&full&&Number.isFinite(n)&&Number.isFinite(old)&&n!==old){
       const start=performance.now();
       const frame=t=>{const f=Math.min(1,(t-start)/360);dial.textContent=Math.round(old+(n-old)*f)+'%';if(f<1&&dial.isConnected)requestAnimationFrame(frame)};
       requestAnimationFrame(frame);
@@ -1643,6 +1669,7 @@ function quietMotion(){
 function animateHeadline(){
   const title=root.querySelector('.heading h1');
   if(!title||quietMotion()||!title.animate)return;
+  window.dispatchEvent(new Event('vx-enter'));
   // Preserve the actual text, shaping, line breaks and accessible heading.
   title.animate([
     {opacity:.35,clipPath:'polygon(-10% -20%,3% -20%,-10% 120%,-10% 120%)',translate:'-6px 0'},
@@ -1803,6 +1830,21 @@ function showCover(){
   media.addEventListener('change',reduce);
   syncLogin();el.showModal();paint(position);
 }
+function controlsGroup(taskId){
+  const d=db['day~'+today()];
+  return d?.groups.find(g=>applicable(d,g)&&g.tasks.some(t=>t.id===taskId));
+}
+const controls = createControls({
+  root,modal,dialog,notice,icon,esc,today,open:handleAction,owner:()=>scope,
+  pages:()=>[...navs,...extraNavs].map(id=>({id,name:navLabel(id)})),
+  groups:()=>{
+    const d=db['day~'+today()];
+    return (d?.groups||[]).filter(g=>applicable(d,g)).map(g=>{
+      const info=evaluateGroup(d,g);
+      return {name:g.name,icon:protocolIcon(g.name),tasks:info.tasks,available:info.active?info.tasks.filter(t=>t.state==='pending'):[]};
+    });
+  }
+});
 window.addEventListener('vx-auth-ready', render);
 window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();

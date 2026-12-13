@@ -1,6 +1,6 @@
 // Rebuild both embossed icon sheets with node scripts/haki/insignia.cjs.
 // Reuses the original Higgsfield vector primitives and secondary emblems.
-const sharp=require(require.resolve("sharp",{paths:[require.resolve('next')]}))
+const sharp=require('sharp')
 const palette={
   gold:['fffce6','ffd982','b76825','fff4be','d28c35'],
   red:['ffaf83','f85540','b7152a','6c0c21','fe7760'],

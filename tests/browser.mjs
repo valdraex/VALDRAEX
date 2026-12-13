@@ -124,9 +124,7 @@ try{
     await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
     await js("document.fonts.ready.then(()=>true)");
     await delay(600);
-    const {createRequire}=await import('node:module');
-    const require=createRequire(import.meta.url);
-    const sharp=require(require.resolve('sharp',{paths:[require.resolve('next')]}));
+    const {default:sharp}=await import('sharp');
     const frames=[],times=[];
     const shot=async()=>{
       times.push(performance.now());
