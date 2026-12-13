@@ -76,7 +76,16 @@ function init(){
 const navs = ['Home','Protocols','Trading','Calendar','Profile'];
 const extraNavs = ['Analytics','Journal','Fitness','Voyage'];
 const navLabel = n => ({Home:'Dashboard',Profile:'Growth',Trading:'Trading journal',Voyage:'Voyage map'})[n] || n;
-const icon = key => symbols[key];
+// Atlas order mirrors scripts/haki/insignia.cjs.
+const relicKeys=['Home','Protocols','Trading','Calendar','Analytics','Journal','Fitness','Profile',
+  'Voyage','Bell','Gear','Images','Flame','Trophy','CircleCheck','Anchor',
+  'Sunrise','GraduationCap','Sun','Sunset','Target','LockKeyhole','BookOpen','Moon',
+  'Clock3','Pen','CalendarCheck','CalendarRange','SlidersHorizontal','Flag','Star','Hourglass'];
+const icon = key => {
+  const i=relicKeys.indexOf(key==='Ship'?'Voyage':key==='ChartCandlestick'?'Trading':key);
+  if(i===-1)return symbols[key];
+  return '<i class="ico relic '+(i>=16?'emblem ':'')+'relic-'+key+'" aria-hidden="true" style="background-position:'+(i%4*100/3)+'% '+(Math.floor(i/4)%4*100/3)+'%"></i>';
+};
 const button = (label, act, arg = '', cls = '') => '<button class="'+cls+'" data-act="'+act+'" data-arg="'+esc(arg)+'">'+label+'</button>';
 const card = (title, body, action = '') => '<section class="card"><header><h2>'+title+'</h2>'+action+'</header>'+body+'</section>';
 const metric = (label, val, glyph) => '<div><small>'+(glyph ? icon(glyph) : '')+label+'</small><div class="big">'+val+'</div></div>';
@@ -189,11 +198,14 @@ function protocol(){
   const d = rec();
   if (!d)return empty('No saved protocol snapshot for this date.');
   const dated=day!==today();
-  return '<div class="spread"><b>'+esc(d.kind)+'</b><div class="actions">'+(!dated?button('Routine editor','template')+button('Schedule','nav','Calendar'):'')+(dated?button('Correct record','correct'):'')+button('Scoring','formula')+'</div></div>'+
+  const tools=dated?button(icon('Pen')+'Correct record','correct'):
+    button(icon('Pen')+'Routine editor','template')+button(icon('CalendarRange')+'Schedule','nav','Calendar');
+  return '<div class="routine-tools"><b>'+esc(d.kind)+'</b><div class="actions">'+tools+button(icon('Trophy')+'Scoring','formula')+'</div></div>'+
     (d.corrected?card('Manual corrections',line('Original score',pct(score(db['day~'+day])))+line('Adjusted score',pct(score(d)))+corrections(day).map(c=>line(esc(c.name)+' · '+esc(c.value),esc(c.reason))).join('')):'')+
     d.groups.filter(g=>applicable(d,g)).map(g=>{
       const info=evaluateGroup(d,g), locked=!info.active||!d.rules;
-      return '<details class="quest" '+(expanded===g.name?'open':'')+'><summary><span>'+icon(protocolIcon(g.name))+esc(g.name)+'</span>'+statusLabel(info)+'<small>'+times(g,day).join(' – ')+' IST · '+info.done+'/'+info.count+'</small></summary>'+
+      return '<details class="quest" '+(expanded===g.name?'open':'')+'><summary><span>'+icon(protocolIcon(g.name))+esc(g.name)+'</span>'+statusLabel(info)+icon('ChevronRight')+
+        '<small>'+times(g,day).join(' – ')+' IST <progress aria-label="Tasks completed" value="'+info.done+'" max="'+(info.count||1)+'"></progress>'+info.done+' / '+info.count+'</small></summary>'+
         '<div class="quest-detail"><small>'+ (info.closed?'Chapter closed · ':'')+info.missed+' missed · '+info.late+' late · '+pct(info.total?100*info.earned/info.total:null)+' earned</small>'+
         info.tasks.map(t=>{
           const v=d.states[t.id]||'Incomplete',done=v==='Done',disabled=locked||done||v==='N/A';
@@ -448,7 +460,7 @@ function render(){
   const homeScreen = screen === 'Home';
   const round = (glyph, action, label, cls = '') => '<button class="round glass-button '+cls+'" aria-label="'+label+'" title="'+label+'" data-act="'+action+'">'+icon(glyph)+'</button>';
   const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+navLabel(n)+'" '+
-    (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+(n==='Trading'?'Trading<span class="nav-detail"> journal</span>':navLabel(n))+'</span></button>';
+    (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+(n==='Trading'?'Trading<span class="nav-detail"> journal</span>':n==='Home'?'<span class="nav-detail">Dashboard</span><span class="nav-short">Home</span>':navLabel(n))+'</span></button>';
   const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile,Voyage:voyageMap};
   root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>PIRATE KING EDITION</small></div></div><nav aria-label="Workspace">'+
     '<small>Captain’s log</small>'+navs.map(navButton).join('')+'<small>Activity</small>'+extraNavs.map(navButton).join('')+
@@ -480,7 +492,7 @@ function render(){
     '</h1><p class="sub muted">'+
     sub[screen]+
     '</p></div>'+(
-    homeScreen ? '<div class="actions today-actions">'+button(icon('Pen')+' Journal entry', 'reflect', '', 'glass-button')+button(icon('Plus')+' Log trade', 'trade', '', 'primary glass-button')+round('SlidersHorizontal','dashboard','Customize Today')+'</div>': '')+
+    homeScreen ? '<button type="button" data-act="haki" class="haki-trigger" aria-label="Play Haki" title="Play Haki">'+icon('Flame')+'Haki</button><div class="actions today-actions">'+button(icon('Pen')+' Journal entry', 'reflect', '', 'glass-button')+button(icon('Plus')+' Log trade', 'trade', '', 'primary glass-button')+round('SlidersHorizontal','dashboard','Customize Today')+'</div>': '')+
     '</div>'+(
     views[screen]())+
     '</main>';
@@ -1195,6 +1207,7 @@ root.addEventListener('click', e => {
   const k = b.dataset.arg;
   try{
     switch (b.dataset.act){
+      case 'haki': playHaki();break;
       case 'formula':
         dialog('How scoring works','<p>Each applicable task has one vote. Weighted mode divides a protocol’s weight among its tasks. Daily completion divides completed tasks by all applicable tasks. Timed credit awards 100% on time and the saved rate in grace (default 75%). Skips and misses earn 0%.</p><p>In timed mode, unfinished tasks enter the provisional score at the scheduled end. The window locks one hour later. Scheduled rest days and non-applicable tasks are excluded. Weekly and monthly figures average elapsed scored days. Missing required days count as zero.</p><p>Streaks require the saved daily threshold. Settings and schedule changes apply tomorrow. Device records use your local clock. Only cloud submissions use server time.</p>');break;
       case 'correct':{
@@ -1536,7 +1549,11 @@ function animateView(){
     video.src='/os/wind.mp4';hero.append(video);
     hero.onpointermove=e=>hero.style.setProperty('--sway',(e.offsetX/hero.clientWidth-0.5)*6+'px');
   }
-  if(lastPage!==screen&&document.body.dataset.motion!=='minimal')root.querySelector('main').classList.add('enter');
+  if(lastPage!==screen&&document.body.dataset.motion!=='minimal'){
+    if(location.protocol!=='file:'&&!navigator.connection?.saveData&&!hakiSheet.src)hakiSheet.src='/os/haki.webp';
+    root.querySelector('main').classList.add('enter');
+    animateHeadline();
+  }
   lastPage=screen;
   if(dial){
     const n=parseInt(dial.textContent),old=priorScore;priorScore=n;
@@ -1619,10 +1636,75 @@ modal.addEventListener('change',e=>{
   const img=document.createElement('img'),u=URL.createObjectURL(file);img.className='preview';img.tabIndex=0;img.alt='Selected image';
   img.onload=img.onerror=()=>URL.revokeObjectURL(u);img.src=u;input.parentNode.append(img);
 });
+const quietMedia=matchMedia('(prefers-reduced-motion: reduce)'),hakiSheet=new Image();
+function quietMotion(){
+  return quietMedia.matches||document.body.dataset.motion==='minimal'||document.querySelector('#cover.still');
+}
+function animateHeadline(){
+  const title=root.querySelector('.heading h1');
+  if(!title||quietMotion()||!title.animate)return;
+  // Preserve the actual text, shaping, line breaks and accessible heading.
+  title.animate([
+    {opacity:.35,clipPath:'polygon(-10% -20%,3% -20%,-10% 120%,-10% 120%)',translate:'-6px 0'},
+    {opacity:1,clipPath:'polygon(-10% -20%,125% -20%,110% 120%,-10% 120%)',translate:'0 0'}
+  ],{duration:530,easing:'cubic-bezier(.2,.7,.15,1)'});
+}
+function hakiArc(host,x,y,width,duration){
+  const spark=document.createElement('i');
+  spark.className='haki-arc';spark.setAttribute('aria-hidden','true');
+  Object.assign(spark.style,{left:x+'px',top:y+'px',width:width+'px'});
+  host.append(spark);
+  const frames=Array.from({length:16},(_,i)=>({
+    backgroundPosition:(i%4*100/3)+'% '+(Math.floor(i/4)*100/3)+'%',offset:i/15
+  }));
+  if(spark.animate){
+    const animation=spark.animate(frames,{duration,easing:'steps(15, end)',fill:'forwards'});
+    animation.onfinish=animation.oncancel=()=>spark.remove();
+  }
+  setTimeout(()=>spark.remove(),duration+120);
+}
+function strike(control){
+  if(quietMotion()||!control||control.disabled||control.closest('[data-pause]')||!control.isConnected)return;
+  const r=control.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const mount=control.closest('dialog[open]')||document.body;
+  // A fixed layer avoids shifting the layout or clipping at the button edge.
+  mount.querySelectorAll(':scope > .haki-arc').forEach(node=>node.remove());
+  const big=control.matches('.primary,.embark,.haki-trigger');
+  const size=Math.min(innerWidth*.88,Math.max(big?230:121,Math.min(270,r.width*1.9)))*
+    (document.body.dataset.motion==='balanced' ? .8 : 1);
+  hakiArc(mount,r.left+r.width/2,r.top+r.height/2,size,big?560:395);
+}
+// Capture before an action replaces the button. Keyboard activation has no pointer event.
 document.addEventListener('pointerdown',e=>{
-  if(document.body.dataset.motion!=='full'||!e.target.closest('button,summary,input[type=checkbox]'))return;
-  const spark=document.createElement('i');spark.className='ripple';spark.style.left=e.clientX+'px';spark.style.top=e.clientY+'px';
-  document.body.append(spark);setTimeout(()=>spark.remove(),420);
+  if(e.isPrimary&&e.button===0)strike(e.target.closest('button,summary,input[type=checkbox]'));
+},{capture:true,passive:true});
+document.addEventListener('click',e=>{
+  if(e.detail===0)strike(e.target.closest('button,summary,input[type=checkbox]'));
+},true);
+function playHaki(){
+  const hero=root.querySelector('.today-view .heading');
+  if(!hero)return;
+  hero.querySelector('.haki-cut')?.remove();
+  const cut=document.createElement('div');
+  cut.className='haki-cut';cut.setAttribute('aria-hidden','true');
+  cut.innerHTML='<div class="haki-portrait"></div><div class="haki-rays"></div><div class="haki-copy"><small>覇王色</small><b>Conqueror’s</b><strong>Haki</strong></div>';
+  hero.append(cut);
+  if(!quietMotion()){
+    const width=hero.clientWidth,height=hero.clientHeight;
+    hakiArc(cut,width*.53,height*.47,width*1.16,950);
+    if(document.body.dataset.motion==='full'){
+      const video=document.createElement('video');
+      video.muted=true;video.playsInline=true;video.src='/os/zoro.mp4';
+      cut.firstElementChild.append(video);
+      video.play().catch(()=>video.remove());
+    }
+  }
+  setTimeout(()=>{cut.querySelector('video')?.pause();cut.remove()},1850);
+}
+quietMedia.addEventListener('change',e=>{
+  if(!e.matches)return;
+  document.querySelectorAll('.haki-arc,.haki-cut').forEach(n=>n.remove());
 });
 setInterval(()=>{
   if(document.hidden||opening)return;
@@ -1691,6 +1773,7 @@ function showCover(){
     localStorage.setItem(coverKey,'seen');
     el.close();
     destroy();
+    animateHeadline();
   }
   function destroy(){
     stage.querySelector('video')?.pause();

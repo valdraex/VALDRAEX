@@ -1260,4 +1260,153 @@ body:has(#cover[open]){overflow:hidden}
   .cover-copy p{display:none}
   #cover-title{margin:4px 0}
 }
+/* 4 x 4 icon and impact atlases. Each impact expires independently of the app render. */
+@font-face{font-family:VxInk;src:url('/os/bangers.woff2') format('woff2');font-display:swap}
+i.relic{display:inline-block;flex:none;width:22px;height:22px;vertical-align:middle;background:url('/os/relics.webp') no-repeat;background-size:400% 400%;filter:drop-shadow(0 1px 1px #13081588);pointer-events:none}
+aside nav button i.relic,aside footer button i.relic{width:28px;height:28px}
+i.ico.emblem{background-image:url('/os/emblems.webp')}
+.tile i.ico.emblem{width:26px;height:26px}
+.today-actions i.relic-Pen{width:18px;height:18px}
+.clock i.relic,.route-strip i.relic{width:19px;height:19px}
+aside nav button.active i.relic{filter:drop-shadow(0 2px 4px #ed941b6e)}
+.top .round .relic{width:24px;height:24px}
+.measures small i.relic,.chapter i.relic{width:19px;height:19px}
+.victory i.relic,.intro i.relic{width:70px;height:70px}
+body .today-view .heading button.haki-trigger{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;position:absolute;
+  top:16px;right:17px;z-index:3;min-height:37px;padding:5px 13px 5px 8px;
+  color:#ffe7b0;background:linear-gradient(130deg,#471420e8,#17090ff5 65%,#41141a);
+  border:1px solid #ff9e648c;box-shadow:inset 0 1px #ffd3a53b,0 4px 14px #0a000570;
+  font:700 12px/1 Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;border-radius:40px
+}
+body .today-view .heading button.haki-trigger:hover{box-shadow:inset 0 0 12px #ff274439,0 0 22px #ed092e80;border-color:#ffd9a2}
+.haki-arc{display:block;position:fixed;aspect-ratio:8/3;z-index:2147483600;transform:translate(-50%,-50%);background:url('/os/haki.webp') no-repeat;background-size:400% 400%;pointer-events:none;user-select:none;contain:strict}
+body .today-view .heading .haki-cut{
+  position:absolute;inset:0;overflow:hidden;isolation:isolate;z-index:2;container-type:inline-size;pointer-events:none;color:#ffe6ac;
+  background:linear-gradient(103deg,#0c050a 0%,#1a050c 34%,#970b24 53%,#0b020a 80%)
+}
+.haki-cut .haki-arc{position:absolute;z-index:1;transform:translate(-50%,-50%) rotate(-7deg);opacity:.95}
+.haki-portrait{position:absolute;inset:0 0 0 31%;clip-path:polygon(17% 0,100% 0,100% 100%,0 100%,8% 62%,6% 64%);background:#230b13 url('/os/zoro540.webp') center 36%/cover}
+body .today-view .heading .haki-portrait video{width:100%;height:100%;object-fit:cover;object-position:50% 36%;opacity:1;mix-blend-mode:normal;z-index:0}
+.haki-portrait:after{content:"";position:absolute;inset:0;background:linear-gradient(106deg,#260516bb,transparent 44%,#ff15311a 72%,#35051499);box-shadow:inset 0 0 38px #450028aa}
+.haki-rays{position:absolute;inset:-40%;background:repeating-conic-gradient(from 7deg at 60% 48%,#ffdbad66 0deg .25deg,transparent .38deg 4deg,#0b03089e 4.1deg 5deg,transparent 5.1deg 7deg);mask-image:radial-gradient(ellipse closest-side at 60% 48%,transparent 28%,black 84%)}
+.haki-copy{position:absolute;z-index:2;left:6%;top:50%;transform:translateY(-50%) rotate(-6deg);display:grid;gap:2px;justify-items:start;text-shadow:3px 3px 0 #170209,0 2px 14px #0b0108}
+.haki-copy small{font:800 13px/1.1 serif;letter-spacing:.42em;color:#ffca79}
+.haki-copy b,.haki-copy strong{font:400 clamp(23px,4.3cqw,41px)/.98 VxInk,Impact,sans-serif;color:#fff5d3;letter-spacing:.03em}
+.haki-copy strong{font-size:clamp(52px,10.5cqw,92px);color:#ffcb5d;text-shadow:3px 4px #ba0c2d,5px 6px #090108}
+@media(max-width:740px){
+  body .today-view .heading button.haki-trigger{top:9px;right:9px;min-height:34px;padding:4px 9px 4px 6px;font-size:10px}
+  .top .round .relic{width:21px;height:21px}
+  aside nav button i.relic{width:25px;height:25px}
+  .haki-portrait{left:19%}
+  .haki-copy{left:5%;top:61%}
+  .tile i.ico.emblem{width:23px;height:23px}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not([data-motion=minimal]) .haki-cut{animation:vxCut 1.82s cubic-bezier(.18,.77,.22,1) both}
+ body:not([data-motion=minimal]) .haki-copy>*{animation:vxPunch .38s .09s both}
+ body:not([data-motion=minimal]) .haki-copy strong{animation-delay:.18s}
+ body:not([data-motion=minimal]) .haki-rays{animation:vxRays .7s ease-out both}
+ body:not([data-motion=minimal]) .enter :is(.chapter,.heading .sub,.card header h2,.measures>div){animation:vxInk .48s .06s both}
+ body:not([data-motion=minimal]) .enter .heading .sub{animation-delay:.16s}
+ body:not([data-motion=minimal]) .enter .measures>div:nth-child(2){animation-delay:.1s}
+ body:not([data-motion=minimal]) .enter .measures>div:nth-child(3){animation-delay:.14s}
+ body:not([data-motion=minimal]) .enter .measures>div:nth-child(4){animation-delay:.18s}
+ body:not([data-motion=minimal]) button i.relic{transition:transform .23s ease-out,filter .22s}
+ body:not([data-motion=minimal]) button:is(:hover,:focus-visible) i.relic{transform:rotate(-9deg) scale(1.15);filter:drop-shadow(0 0 5px #ffb34199)}
+ body:not([data-motion=minimal]) button:is(:hover,:focus-visible) :is(i.relic-Voyage,i.relic-Gear){transform:rotate(38deg) scale(1.16)}
+ body:not([data-motion=minimal]) button:is(:hover,:focus-visible) i.relic-Bell{animation:vxChime .52s ease-out;transform-origin:50% 10%}
+ body:not([data-motion=minimal]) button:is(:hover,:focus-visible) i.relic-Flame{animation:vxFlare .6s ease-out;transform-origin:50% 92%}
+ body:not([data-motion=minimal]) button:is(:hover,:focus-visible) i.relic-Target{animation:vxAim .44s ease-out}
+ body:not([data-motion=minimal]) button:active i.relic{transform:scale(.92)}
+ body:not([data-motion=minimal]) :is(nav button.active,.primary,.glass-button):is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px #ffd19270,0 0 18px #df193331}
+ body:not([data-motion=minimal]) #cover:not(.still) #cover-title{
+   animation:revealTitle .83s cubic-bezier(.22,1,.36,1) both,vxGleam 1.5s .25s both;
+   background-image:linear-gradient(114deg,#f0c586 18%,#ffebcc 40%,#fff 48%,#f9b247 51%,#f9dbac 60%,#ffeecf);
+   background-size:240% 100%;background-clip:text;color:transparent
+ }
+ body:not([data-motion=minimal]) #cover:not(.still) .edition,body:not([data-motion=minimal]) #modal[open] h2{animation:vxInk .4s both}
+}
+@keyframes vxCut{0%{clip-path:polygon(0 58%,100% 35%,100% 36%,0 59%)}14%,80%{clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}100%{clip-path:polygon(0 64%,100% 35%,100% 35%,0 64%)}}
+@keyframes vxRays{from{transform:scale(.65);opacity:0}40%{opacity:.95}to{transform:scale(1.14);opacity:.5}}
+@keyframes vxPunch{from{opacity:0;transform:translateX(-20%) scale(1.15)}to{opacity:1;transform:none}}
+@keyframes vxInk{from{opacity:.14;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes vxGleam{from{background-position:100% 50%}to{background-position:0% 50%}}
+@keyframes vxChime{20%{rotate:29deg}44%{rotate:-22deg}67%{rotate:15deg}90%{rotate:-6deg}}
+@keyframes vxFlare{35%{scale:.9 1.3;filter:drop-shadow(0 0 6px #ff2500)}67%{scale:1.15 .9}}
+@keyframes vxAim{45%{scale:.8}75%{scale:1.14}}
 
+
+/* Compass, logbook and enamel work. Keep the mobile dock inside the safe area. */
+.nav-short{display:none}
+aside nav button i.relic,aside footer button i.relic{width:32px;height:32px}
+aside nav button.active i.relic{filter:drop-shadow(0 2px 6px #faac3766)}
+.top .round i.relic{width:26px;height:26px}
+.top .reminders-active::after{background:#ff624c;box-shadow:0 0 0 2px var(--panel)}
+.chapter i.relic{width:23px;height:23px}
+.routine-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.routine-tools>b{font-size:15px;font-weight:600}
+.routine-tools .actions{gap:8px}
+.routine-tools button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-size:13px;background:linear-gradient(145deg,var(--wash),transparent),var(--panel);box-shadow:inset 0 1px #ffffff0c}
+.routine-tools button i.relic{width:26px;height:26px}
+.quest summary{display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:10px}
+.quest summary::-webkit-details-marker{display:none}
+.quest summary>:first-child{overflow-wrap:anywhere;font-size:17px;letter-spacing:-.02em}
+.quest summary>:first-child i.relic{width:42px;height:42px;padding:4px;box-sizing:content-box;background-clip:content-box;background-origin:content-box;border-radius:14px;box-shadow:inset 0 0 0 1px #e7bf7840,0 1px 4px #0002;background-color:var(--wash)}
+.quest summary>svg.ico{width:16px;color:var(--muted)}
+.quest[open] summary>svg.ico{transform:rotate(90deg);color:var(--gold)}
+.quest summary>small{display:flex;gap:12px;align-items:center;grid-column:1/-1;font-size:12px;font-weight:510;font-variant-numeric:tabular-nums}
+.quest summary progress{height:5px;flex:1;width:0;border:none;border-radius:8px;overflow:hidden;appearance:none;background:var(--border);color:var(--gold)}
+.quest summary progress::-webkit-progress-bar{background:transparent}
+.quest summary progress::-webkit-progress-value{background:linear-gradient(90deg,#c58339,#ffdf95);border-radius:8px}
+.quest summary progress::-moz-progress-bar{background:var(--gold)}
+.quest[open]{border-color:color-mix(in srgb,var(--gold) 34%,var(--border))}
+.quest-detail{margin-top:12px}
+.quest-detail>small{display:block;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.quest .task:last-child{border-bottom:none;padding-bottom:0}
+.quest .task{line-height:1.4;min-height:54px;gap:10px}
+.quest .task>span{min-width:0}
+.quest .task>svg.ico,.quest .task>i.ico{width:24px;height:24px;margin-inline:5px}
+.quest .task .check{display:grid;place-items:center;width:38px;height:42px;min-height:0;overflow:visible;border:none;background:none;box-shadow:none}
+.quest .task .check::after{content:"";width:22px;height:22px;border-radius:50%;border:1px solid color-mix(in srgb,var(--gold) 55%,var(--border));box-shadow:inset 0 2px 5px #0003,0 1px 0 #ffffff17;background:var(--wash)}
+.quest .task .check:is(:hover,:focus-visible)::after{border-color:var(--gold);box-shadow:0 0 12px #f8be4a44;background:linear-gradient(135deg,#ffebad,#b87832)}
+.quest .task select{font-size:12px;min-height:38px;border-radius:11px;color:var(--fg);font-weight:500}
+@media(prefers-reduced-motion:no-preference){
+ body:not([data-motion=minimal]) .quest summary>svg.ico{transition:transform .2s ease-out}
+ body:not([data-motion=minimal]) .quest summary:hover i.relic{transform:rotate(-6deg)}
+ body:not([data-motion=minimal]) .quest summary i.relic{transition:transform .18s}
+}
+@media(max-width:740px){
+ aside,.slim aside{inset-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right));padding:5px;border-radius:24px}
+ aside nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:1px}
+ aside nav button{width:100%;min-width:0;padding:5px 0 7px;gap:3px;border-radius:18px;font-size:clamp(10px,2.8vw,12px);letter-spacing:-.025em;line-height:1.2;font-weight:550}
+ aside nav button i.relic{width:clamp(32px,9vw,38px);height:clamp(32px,9vw,38px)}
+ aside nav button.active{background:linear-gradient(160deg,#f8cc6736,#c0751614);border-color:#e9bd734d;box-shadow:inset 0 1px 0 #fff6d326}
+ aside nav .nav-short{display:inline}
+ .slim aside nav .nav-detail{display:none}
+ main,.slim main{padding-bottom:calc(105px + env(safe-area-inset-bottom))}
+ .workspace-view .heading{margin:19px 0 16px}
+ .workspace-view .heading h1{font-size:clamp(25px,7.55vw,38px);letter-spacing:-.04em}
+ .workspace-view .chapter{margin-bottom:5px;gap:6px}
+ .workspace-view .sub{font-size:12px}
+ .routine-tools{flex-direction:column-reverse;align-items:stretch;margin-bottom:8px;gap:18px}
+ .routine-tools>b{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--muted);font-weight:650}
+ .routine-tools .actions{gap:6px;flex-wrap:nowrap}
+ .routine-tools button{flex:1;flex-direction:column;gap:4px;min-width:0;padding:8px 0;font-size:clamp(11px,3vw,13px);letter-spacing:-.02em;line-height:1.3}
+ .routine-tools button i.relic{width:30px;height:30px}
+ .quest summary{gap:10px 5px}
+ .quest summary>:first-child{font-size:15px;gap:8px}
+ .quest summary>:first-child i.relic{width:32px;height:32px;border-radius:12px}
+ .quest summary>small{gap:10px;font-size:11px}
+ .quest .task{gap:7px}
+ .quest .task .check{margin-inline:-6px -2px}
+ .quest .task>svg.ico,.quest .task>i.ico{margin-inline:1px 5px}
+ .quest .task select{max-width:99px;padding-inline:5px;font-size:11px}
+ .quest .task>small{font-size:11px}
+}
+@media(max-width:360px){
+ .quest{padding:12px}
+ .quest .phase,.quest .phase small{font-size:10px}
+ .quest summary>:first-child{font-size:14px}
+ .quest .task select{max-width:94px}
+}

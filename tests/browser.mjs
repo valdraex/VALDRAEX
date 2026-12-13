@@ -100,6 +100,60 @@ try{
   assert.ok(await js("document.querySelector('#cover').open"));
   await js("document.querySelector('.embark').click()");
   assert.ok(await js("!document.querySelector('#cover')"));
+  assert.equal(await js("document.querySelectorAll('nav .relic').length"),9);
+  await js("Promise.all(['relics','emblems','haki'].map(async n=>{const im=new Image();im.src='/os/'+n+'.webp';await im.decode()}))");
+  await js("window.__qaNow=Date.parse('2026-12-11T02:00:00Z')");
+  for(const width of [320,350,390,430]){
+    await cmd('Emulation.setDeviceMetricsOverride',{width,height:810,deviceScaleFactor:2,mobile:true});
+    await click('nav','Protocols');
+    await js("document.querySelector('.quest').open=true;scrollTo(0,0)");
+    await delay(430);
+    assert.equal(await js("document.querySelectorAll('.routine-tools button .relic').length"),3);
+    const dock=await js("Array.from(document.querySelectorAll('nav button:not(.desktop-nav)'),b=>[b.innerText,b.querySelector('i').offsetWidth,b.querySelector('span').getBoundingClientRect().width,b.clientWidth])");
+    assert.ok(await js("document.querySelector('.quest progress') && document.querySelector('.quest .check') && document.documentElement.scrollWidth<=innerWidth"),'Open protocol at '+width);
+    if(process.env.VX_ICON_PREVIEW && (width===320 || width===390)){
+      const shot=await cmd('Page.captureScreenshot',{format:'png'});
+      await writeFile(process.env.VX_ICON_PREVIEW+'-'+width+'.png',Buffer.from(shot.data,'base64'));
+    }
+    assert.ok(dock.length===5 && dock.every(([,size,label,button])=>size>=32 && label<=button+1),'Dock at '+width+JSON.stringify(dock));
+  }
+  await js("window.__qaNow=Date.parse('2026-12-11T13:00:00Z')");
+  await cmd('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  await click('nav','Home');
+  if(process.env.VX_HAKI_PREVIEW){
+    await cmd('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+    await js("document.fonts.ready.then(()=>true)");
+    await delay(600);
+    const {createRequire}=await import('node:module');
+    const require=createRequire(import.meta.url);
+    const sharp=require(require.resolve('sharp',{paths:[require.resolve('next')]}));
+    const frames=[],times=[];
+    const shot=async()=>{
+      times.push(performance.now());
+      const img=await cmd('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width:390,height:538,scale:1}});
+      frames.push(Buffer.from(img.data,'base64'));
+    };
+    await shot();
+    await delay(460);
+    await click('haki');
+    const start=performance.now();
+    while(performance.now()-start<2060){await shot();await delay(20)}
+    const raw=await Promise.all(frames.map(buf=>sharp(buf).removeAlpha().raw().toBuffer()));
+    await sharp(Buffer.concat(raw),{raw:{width:390,height:538*raw.length,channels:3,pageHeight:538}})
+      .gif({delay:times.map((t,i)=>i===times.length-1?800:Math.round(times[i+1]-t)),loop:0,effort:4})
+      .toFile(process.env.VX_HAKI_PREVIEW);
+    await cmd('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  }
+  await click('haki');
+  assert.ok(await js("!!document.querySelector('.haki-cut .haki-arc')"));
+  await click('haki');
+  assert.equal(await js("document.querySelectorAll('.haki-cut').length"),1);
+  await delay(1980);
+  assert.ok(await js("!document.querySelector('.haki-cut,.haki-arc')"));
+  await cmd('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await click('haki');
+  assert.ok(await js("!document.querySelector('.haki-arc,.haki-cut video')"));
+  await cmd('Emulation.setEmulatedMedia',{features:[]});
   // Reproduce a same-day upgrade using a disposable local profile.
   await js(`(()=>{
     const key='day~2026-12-11';

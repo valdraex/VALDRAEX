@@ -28,3 +28,9 @@ Work continues on codex/pirate-king-preview from 5a1790d. Production data and de
 - Changed public/os/ui.mjs and style.css, WebP variants, zoro.mp4, Cinzel and its license, public/sw.js, scripts/portable.mjs and tests/browser.mjs. Rebuilt release/VALDRAEX-Pirate.html. No schema, credential or account changes.
 - Passed 12 tests, syntax and types, Next build, browser suite with new cover checks, offline HTML, plus compiled mobile sign-in navigation, reduced motion and reload. Zoro uses the poster if video cannot load offline.
 - Next verify the updated deployment. Check rights to the supplied fan artwork before a public release. Keep production unchanged pending approval.
+
+## Discipline OS · Icon release · 13 December 2026
+- Replaced the 32-icon set with enamel and brass artwork. Added a new mobile dock, compact Protocols heading, icon actions, group progress, completion seals, locks and larger check targets. Includes the dashboard Haki replay, supplied Zoro clip, animated headings and reduced motion support.
+- Changed public/os/{ui.mjs,style.css,relics.webp,emblems.webp,haki.webp}, public/sw.js (v11), tests/browser.mjs, scripts/haki/{insignia,haki}.cjs and DEVELOPMENT_STATUS.md. No account, database or schema changes.
+- Passed lint, types, 14 tests, Next production build and Edge desktop, mobile and standalone workflows. Added mobile dock checks at 320, 350, 390 and 430 px. Local package release/VALDRAEX-Haki.html. Set VX_ICON_PREVIEW to capture mobile fixtures.
+- Next verify the Vercel preview, publish on valdraex-discipline-os and verify production assets. Native install testing and offline Windows repackaging remain separate.
