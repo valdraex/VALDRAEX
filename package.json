@@ -11,7 +11,7 @@
     "portable": "node scripts/portable.mjs release/VALDRAEX-Life-OS.html",
     "offline": "node serve.mjs",
     "typecheck": "tsc --noEmit",
-    "lint": "node --check public/os/life.mjs && node --check public/os/planner.mjs && node --check public/os/core.mjs && node --check public/os/ui.mjs && node --check public/os/controls.mjs && node --check public/sw.js && node --check public/os/journal.mjs",
+    "lint": "node --check public/os/reports.mjs && node --check public/os/life.mjs && node --check public/os/planner.mjs && node --check public/os/core.mjs && node --check public/os/ui.mjs && node --check public/os/controls.mjs && node --check public/sw.js && node --check public/os/journal.mjs",
     "test": "node --test tests/core.test.mjs tests/records.test.mjs tests/journal.test.mjs tests/planner.test.mjs",
     "test:ui": "playwright test --config playwright.config.mjs",
     "icons:build": "node scripts/haki/insignia.cjs"

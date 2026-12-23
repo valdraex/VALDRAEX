@@ -1,12 +1,13 @@
+import {reportFactory,pixelNumber} from './reports.mjs';
 import {shiftDate,mondayOf,dateRange,themeColors,setupFields,parseSetup,parseSlot,occursOn,slotState,executionScore,finalizedAverage,scoreTone} from './planner.mjs';
 
 export function createLife(api){
 const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evaluateGroup,applicable,days,activities,tmpl,dialog,field,sel,area,esc,id,symbols:I,button:legacy,go,render,notice,pct,journal,stats,cash,exportData,desk,status,phase,owner}=api;
-  const pages={Home:'Today',Week:'Week',Trading:'Trading',Year:'Year',Notes:'Notes',Me:'Me'};
-  const glyphs=['Sun','CalendarRange','ChartCandlestick','Calendar','BookOpen','Profile'];
+  const pages={Home:'Today',Week:'Week',Trading:'Trading',Year:'Year',Notes:'Notes',Reports:'Reports',Me:'Me'};
+  const glyphs=['Sun','CalendarRange','ChartCandlestick','Calendar','BookOpen','Analytics','Profile'];
   const labels=['Overview','Execution score','Top priorities','Timeline','Daily routines','Habits','Trading prep','Execution review','College & learning','Water','Sleep','Movement','Reading & mood','Quick notes'];
   const categories=['Trading consistency & profitability','Personal finance','B.Tech ECE','Japanese','Japan relocation','Physical fitness','Mental discipline','Reading & skills'];
-  const base={theme:'Obsidian',version:1,goals:'',rules:'',obstacles:'',schedule:'',college:'',habits:'Meditation\nBacktesting\nJapanese\nReading',sleep:'8',fitness:'30'};
+  const base={theme:'Aurora',version:1,goals:'',rules:'',obstacles:'',schedule:'',college:'',habits:'Meditation\nBacktesting\nJapanese\nReading',sleep:'8',fitness:'30'};
   const views=['Alpenglow','Twilight','Waikato','Starlight','Chamonix','None'];
   const config=()=>prefs().setup||base;
   const design=()=>prefs().design||{};
@@ -26,6 +27,7 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
   const limit=(name,label,val,min,max,step=1)=>field(name,label,val,'number',`min="${min}" max="${max}" step="${step}" required`);
   const grid=s=>`<div class="lx-grid">${s}</div>`;
   const dock=(s)=>`<div class="lx-tools">${s}</div>`;
+  const reports=reportFactory({lit,esc,fmt,pct,stats,I,summary,journal,legacy,accountList:()=>list('account')});
   const memo=k=>read('life',k);
   const habitNames=()=>[...new Set(config().habits.split('\n').map(x=>x.trim()).filter(Boolean))];
   let week='',year=2027,month=-1,focus=false,previous='',before=null,workspace='',search='',filterTag='',lastMinute='';
@@ -55,14 +57,14 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     dock((k===current?lit('Open routines','routines'):k>current?lit('Schedule rest','rest',k):'')+lit('Plan a block','block',k)));
   }
   function scoreCard(s){
-    return tile('Execution score','Target',`<button data-life="score" data-key="${current}" class="lx-score"><span class="lx-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100-(s.value||0)}"/></svg><b>${pct(s.value)}</b></span><span><strong>${s.done}<em> / ${s.count}</em></strong>${hint('Tasks complete')}<span class="lx-chip">${s.rest?'Rest day':'In progress'}</span></span></button>`,tool('ChevronRight','Score breakdown','score',current),'lx-execution');
+    return tile('Execution score','Target',`<button data-life="score" data-key="${current}" class="lx-score"><span class="lx-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100-(s.value||0)}"/></svg><b>${pct(s.value)}</b></span><span><strong>${document.body.classList.contains('lx-glass')?pixelNumber(s.done):s.done}<em> / ${s.count}</em></strong>${hint('Tasks complete')}<span class="lx-chip">${s.rest?'Rest day':'In progress'}</span></span></button>${document.body.classList.contains('lx-glass')?'<div aria-hidden="true" class="rp-liquid" style="--fill:'+Math.round(s.value||0)+'%"><i></i><i></i><i></i></div>':''}`,tool('ChevronRight','Score breakdown','score',current),'lx-execution');
   }
   function todayView(){
     const k=current,s=summary(k),m=memo(k),d=design(),y=+k.slice(0,4);
     const now=time(),elapsed=1+(Date.parse(k)-Date.parse(y+'-01-01'))/86400000;
     const length=(Date.parse((y+1)+'-01-01')-Date.parse(y+'-01-01'))/86400000;
     const greeting=phase()==='night'?'evening':phase();
-    const hero=`<section class="lx-tile lx-hero" data-view="${views.indexOf(d.image||'Alpenglow')}"><div class="lx-scenery"></div><div class="lx-heroText"><span>${I.Calendar}${fmt(k)} · ${y}</span><h2>Good ${greeting},<br>${esc(prefs().name||d.name||'Deepak')}<i>.</i></h2><div>${row(`${y} progress`,`${pct(100*elapsed/length)} · Day ${elapsed}`)}${bar(elapsed/length*100)}</div></div></section>`;
+    const hero=`<section class="lx-tile lx-hero" data-view="${views.indexOf(d.image||'Alpenglow')}"><div class="lx-scenery" ${d.image?'data-explicit':''}></div><div class="lx-heroText"><span>${I.Calendar}${fmt(k)} · ${y}</span><h2>Good ${greeting},<br><em>${esc(prefs().name||d.name||'Deepak')}.</em></h2><div>${row(`${y} progress`,`${pct(100*elapsed/length)} · Day ${elapsed}`)}${bar(elapsed/length*100)}</div></div></section>`;
     const add=(i)=>tool('Plus','Add '+labels[i].toLowerCase(),'edit',i);
     const open=(i)=>tool('Pen','Edit '+labels[i].toLowerCase(),'edit',i);
     const events=[...s.groups.map(g=>({time:istTime(new Date(g.start)),title:g.name,status:g.status,action:'routine',key:g.name,active:g.active})),
@@ -90,7 +92,7 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
       widget(11,counts(m.move,'/ '+config().fitness+' min')+bar(+m.move/+config().fitness*100)+legacy('Workout log','nav','Fitness','lx-link'),open(11)),
       widget(12,row('Reading',hint((m.pages||0)+' pages'))+row('Mood',hint(m.mood||'—'))+row('Energy',hint(m.energy?m.energy+'/10':'—'))+legacy('Daily reflection','reflect',k,'lx-link'),open(12)),
       widget(13,`<textarea aria-label="Brain dump" id="lx-dump" placeholder="Capture a thought…" maxlength="5000">${esc(m.dump)}</textarea>`+lit('Save to Notes '+I.Arrow,'capture','','lx-link'),add(13))];
-    const order=d.order||[0,1,2,3,5,4,6,7,8,9,10,11,12,13];
+    const order=d.order||defaultOrder();
     return grid((focus?[2,3,4,5]:order.filter(i=>!d.hidden?.includes(i))).map(i=>content[i].replace('class="lx-tile ',`class="lx-tile ${d.wide?.includes(i)?'lx-wide ':''}`)).join(''));
   }
   function editDaily(i){
@@ -232,8 +234,9 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
         const {motion,...style}=v;setPref({motion,name:v.name,design:{...d,...style}});
       });
   }
+  function defaultOrder(){return ['Aurora','Afterglow'].includes(config().theme)?[0,1,3,4,5,2,6,7,8,9,10,11,12,13]:[0,1,2,3,5,4,6,7,8,9,10,11,12,13]}
   function widgets(){
-    const d=design(),order=[...(d.order||[0,1,2,3,5,4,6,7,8,9,10,11,12,13])],hidden=new Set(d.hidden),wide=new Set(d.wide);
+    const d=design(),order=[...(d.order||defaultOrder())],hidden=new Set(d.hidden),wide=new Set(d.wide);
     dialog('Customize Today','<div id="lx-builder"></div>',()=>{
       if(hidden.size===labels.length)throw Error('Keep at least one widget.');
       saveStyle({order,hidden:[...hidden],wide:[...wide]});
@@ -301,7 +304,8 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     if(/^#[0-9a-f]{6}$/i.test(d.accent))p[5]=d.accent;
     const body=document.body;
     body.classList.add('life');body.classList.remove('light');
-    body.classList.toggle('lx-paper',['Arctic','Warm Paper'].includes(config().theme));
+    body.classList.toggle('lx-glass',['Aurora','Afterglow'].includes(config().theme));
+    body.classList.toggle('lx-paper',['Aurora','Arctic','Warm Paper'].includes(config().theme));
     body.classList.toggle('lx-voyage',config().theme==='Grand Line');
     const props={bg:p[0],panel:p[1],border:p[2],fg:p[3],muted:p[4],gold:p[5],field:p[0],green:'#86CBA5',red:'#E57373','lx-r':(+d.radius||0)+(d.radius==null?18:0)+'px','lx-space':d.density==='Comfortable'?'24px':'18px','lx-size':(+d.size||14)+'px','lx-opacity':(+d.opacity||98)+'%'};
     for(const [key,v] of Object.entries(props))body.style.setProperty('--'+key,v);
@@ -334,7 +338,7 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
   }
   function paint(screen,views,sub,controls){
     current=today();cache=new Map();blocks=list('block');records=days();
-    if(owner()!==workspace){workspace=owner();previous='';week='';search='';filterTag='';focus=false;before=null}
+    if(owner()!==workspace){reports.reset();workspace=owner();previous='';week='';search='';filterTag='';focus=false;before=null}
     week||=mondayOf(current);lastMinute=time();
     if(!memo(current).habits)update('life',current,{habits:habitNames()});
     palette();
@@ -342,13 +346,19 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     const primary=pages[screen]||({Protocols:'Routines',Calendar:'Calendar',Journal:'Journal',Profile:'Growth',Analytics:'Analytics',Fitness:'Fitness',Voyage:'Voyage'})[screen];
     const links=Object.entries(pages).map(([key,label],i)=>`<button data-act="nav" data-arg="${key}" class="lx-tab" aria-label="${label}" ${screen===key?'aria-current="page"':''}><i></i>${I[glyphs[i]]}<span>${label}</span></button>`).join('');
     const extra=screen==='Home'?dock(lit(I.Target+(focus?' Show all':' Focus'),'focus')+tool('SlidersHorizontal','Customize Today','widgets')+lit(I.Plus+' Add','add','','lx-primary')):screen==='Notes'?lit(I.Plus+' New note','note','','lx-primary'):screen==='Trading'?legacy('Log trade','trade','','lx-primary'):'';
-    const content=({Home:todayView,Week:weekView,Year:yearView,Me:meView,Notes:notesView})[screen]?.()??views[screen]();
+    const content=({Home:todayView,Reports:()=>reports.view(current),Week:weekView,Year:yearView,Me:meView,Notes:notesView})[screen]?.()??views[screen]();
     const restoreID=localStorage.getItem('valdraex.restore');
-    root.innerHTML=`<div class="lx-rail"><div class="lx-logo"><svg viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="M0 2h8l10 18L28 2h8L18 32Z M13 2h10l-5 10Z"/></svg><span>VALDRÆX</span></div><div class="lx-nav" role="navigation" aria-label="Workspace">${links}</div><div class="lx-foot">${legacy(I.Hourglass+'<span>Focus timer</span>','focus')+legacy(I.Settings+'<span>Settings</span>','settings')+legacy(I[prefs().slim?'Expand':'Collapse']+'<span>Collapse</span>','collapse')}</div></div>
-    <main class="lx-main"><div class="lx-top"><div class="lx-title"><h1>${primary}</h1>${extra}</div><div class="top"><span class="lx-status"><span class="dot"></span>${esc(status())}</span>${window.vxAuthMethod==='email'&&!window.vxAuthenticated?legacy('Sign in','login'):''}<time id="clock">${time()} IST</time>${shortcut('Bell','Reminders','reminders')}<button data-act="nav" data-arg="Me" class="lx-avatar" aria-label="My profile">${esc((prefs().name||design().name||'Deepak')[0]?.toUpperCase())}</button></div></div>
+    root.innerHTML=`<div class="lx-rail"><div class="lx-logo"><svg viewBox="0 0 36 32" aria-hidden="true"><path fill="currentColor" d="M0 2h8l10 18L28 2h8L18 32Z M13 2h10l-5 10Z"/></svg><span>VALDRÆX</span></div><div class="lx-nav" role="navigation" aria-label="Workspace">${links}</div><div class="lx-foot">${tool(document.body.classList.contains('lx-paper')?'Moon':'Sun','Switch light or dark mode','glass')}${legacy(I.Hourglass+'<span>Focus timer</span>','focus')+legacy(I.Settings+'<span>Settings</span>','settings')+legacy(I[prefs().slim?'Expand':'Collapse']+'<span>Collapse</span>','collapse')}</div></div>
+    <main class="lx-main"><div class="lx-top"><div class="lx-title"><h1 class="${screen==='Reports'?'sr':''}">${primary}</h1>${screen==='Reports'?'<span class="rp-date">'+fmt(current)+'</span>':''}${extra}</div><div class="top"><span class="lx-status"><span class="dot"></span>${esc(status())}</span>${window.vxAuthMethod==='email'&&!window.vxAuthenticated?legacy('Sign in','login'):''}<time id="clock">${time()} IST</time>${tool(document.body.classList.contains('lx-paper')?'Moon':'Sun','Toggle color mode','glass')}${shortcut('Bell','Reminders','reminders')}<button data-act="nav" data-arg="Me" class="lx-avatar" aria-label="My profile">${esc((prefs().name||design().name||'Deepak')[0]?.toUpperCase())}</button></div></div>
     ${restoreID?lit('Offline backup · Return to original workspace','return','','lx-link'):''}
     <div class="lx-body ${previous!==screen?'lx-enter':''}">${content}</div></main>`;
     root.querySelectorAll('.lx-tile,.lx-day,.card').forEach((el,i)=>el.style.setProperty('--n',Math.min(i,9)));
+    for(const el of root.querySelectorAll('.lx-foot [data-act]')){
+      const label=el.dataset.act==='collapse'&&prefs().slim?'Expand sidebar':el.textContent.trim();
+      el.setAttribute('aria-label',label);el.title=label;
+    }
+    root.querySelectorAll('.rp-panel').forEach((el,i)=>el.style.setProperty('--n',i));
+    if(screen==='Reports')reports.animate(root,document.body.dataset.motion==='minimal');
     animate(screen,oldRect);
   }
   root.addEventListener('pointermove',e=>{
@@ -358,6 +368,13 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     const bounds=item.getBoundingClientRect();
     item.style.setProperty('--pointer-x',(e.clientX-bounds.left)+'px');
     item.style.setProperty('--pointer-y',(e.clientY-bounds.top)+'px');
+  });
+  root.addEventListener('change',e=>{
+    if(e.target.id==='rp-account'){
+      reports.filter(e.target.value);
+      render();
+      root.querySelector('#rp-account')?.focus({preventScroll:true});
+    }
   });
   root.addEventListener('input',e=>{
     if(e.target.id==='lx-dump')update('life',current,{dump:e.target.value});
@@ -387,6 +404,10 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     const {life:a,key:k}=b.dataset,m=memo(current);
     if(modal.contains(b)&&!['preview','markdown','dictate'].includes(a))modal.close();
     switch(a){
+      case 'glass':setPref({setup:{...config(),theme:document.body.classList.contains('lx-paper')?'Afterglow':'Aurora'},design:{...design(),accent:null}});break;
+      case 'report-month':reports.select(k);break;
+      case 'report-range':reports.move(Number(k));break;
+      case 'report-export':return reports.download();
       case 'score':return revealScore(k);
       case 'add':return dialog('Quick add',dock(lit('Priority','edit',2)+lit('Time block','block',current)+lit('Note','note')+lit('Trade','trade')+lit('Habit','edit',5)));
       case 'toggle':update('life',current,{[k]:!m[k]});break;
@@ -436,7 +457,8 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     }
     render();
     const ref=root.querySelector(`[data-life="${a}"][data-key="${CSS.escape(k)}"]`);
-    ref?.focus({preventScroll:true});
+    const focusTarget=a==='report-month'&&b.classList.contains('rp-row')?root.querySelector('.rp-row[aria-pressed=true]'):ref;
+    focusTarget?.focus({preventScroll:true});
     if(a==='toggle'&&!m[k]){
       ref?.classList.add('lx-flash');
       if(document.body.dataset.motion==='full'&&ref){

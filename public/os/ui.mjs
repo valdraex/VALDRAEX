@@ -5,7 +5,7 @@ import {createControls} from './controls.mjs';
 import {adjusted,clockNow,setClock,timedDay,windowFor,evaluateDay,evaluateGroup,recordTask,ranks,distances,voyage,template, newDay, today, offset, weekday, score, applicable, history, streak, nyTime, istTime, stats, net, risk} from './core.mjs';
 const root = document.querySelector('#root'), modal = document.querySelector('#modal');
 const classic=sessionStorage.getItem('valdraex.classic')==='1';
-let scope = localStorage.getItem('valdraex.restore') || 'device', db = {}, day = today(), screen = 'Home', section = 'Overview', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
+let scope = localStorage.getItem('valdraex.restore') || 'device', db = {}, day = today(), screen = !classic&&location.hash==='#reports'?'Reports':'Home', section = 'Overview', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
 const id = () => crypto.randomUUID(), esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const pct = v => v == null ? '—': Math.round(v)+'%', num = v => v == null ? '—': Number.isFinite(+v) ? Number((+v).toFixed(2)).toLocaleString('en-US'): '∞', cash = v => v == null ? '—': new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(v);
 const prefix = () => 'valdraex.v1.'+scope+'.';
@@ -1310,6 +1310,10 @@ async function changeState(key,val){
 }
 function go(n, reveal=false, taskId){
   const update = () => {
+    if(!classic&&(n==='Reports'||location.hash==='#reports')&&['','#reports'].includes(location.hash)){
+      const target=n==='Reports'?'#reports':'';
+      if(location.hash!==target)window.history.replaceState(null,'',location.pathname+location.search+target);
+    }
     screen = n;
     if (n !== 'Calendar')day = today();
     render();
@@ -1566,7 +1570,7 @@ function checkClock(){
   const t = document.querySelector('#clock');
   if (t)t.textContent = now+' IST';
   updateScene();
-  if(!classic&&!opening&&['Home','Week'].includes(screen)&&life.refresh())render();
+  if(!classic&&!opening&&['Home','Week','Reports'].includes(screen)&&life.refresh())render();
   const next = document.querySelector('#upNext');
   if (next && next.dataset.minute !== now && !next.contains(document.activeElement)){
     next.dataset.minute = now;
@@ -1983,6 +1987,7 @@ const controls = createControls({
 });
 const life=createLife({root,modal,prefs,setPref,db:()=>db,list,put,today,clockNow,istTime,nyTime,evaluateGroup,applicable,days,activities,tmpl,dialog,field,sel,area,esc,id,symbols,button,go,render,notice,pct,journal,stats,cash,exportData,phase,owner:()=>scope,open:handleAction,
   desk:k=>{section=k;deskDate=today();go('Trading')},status:()=>cloud?pending?'Syncing':syncIssue?'Sync paused':'Cloud workspace':'On this device'});
+window.addEventListener('hashchange',()=>{if(!classic&&location.hash==='#reports')go('Reports')});
 window.addEventListener('vx-auth-ready', render);
 window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();

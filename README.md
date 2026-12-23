@@ -1,5 +1,13 @@
 # VALDRÆX — 2027 Life OS
 
+## Reports and appearance
+
+Open **Reports** or use the `#reports` link. Select a paired bar or a table row to update the monthly headline, completion gauge, task breakdown and trading metrics. Arrows change the six-month window. Current returns to this month. Download report saves the displayed six months in CSV format. Account selection applies to journal metrics only.
+
+Task counts include eligible records through today in India. The percentage uses earned weight divided by total eligible weight across the month. Unfinished tasks still in their recording window are pending. Priorities and habits close at day end. Missing months have no score. Year uses an average across finalized days, so its percentage can differ from Reports. Trading uses live journal entries including unplanned executions, omits backtests and missed trades, and shows recorded realized results in USD. Rule adherence only counts assessed trades.
+
+New workspaces open in Aurora. Choose Afterglow for the darker version, or change the palette under Me. Existing explicit theme choices stay saved. The landscape selector still works on Today.
+
 ## Open Life OS
 
 Open the portable HTML in a desktop browser for offline use. For an installable version, follow **Run locally** below and use the browser's install command. On iPhone open the hosted site in Safari and choose Share → Add to Home Screen. Open it once online so the service worker can cache the workspace. Browser profiles, portable files and hosted URLs have separate local storage.

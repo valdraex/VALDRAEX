@@ -4,6 +4,8 @@ export const shiftDate = (date,delta) => new Date(Date.parse(date+'T12:00Z')+del
 export const mondayOf = date => shiftDate(date,-((new Date(date+'T12:00Z').getUTCDay()+6)%7));
 export const dateRange = (date,n) => Array.from({length:n},(_,i)=>shiftDate(date,i));
 export const themeColors = {
+  'Aurora':['#e8e1f4','#fbf9ff','#d3cfe4','#171438','#4d4866','#251d57'],
+  'Afterglow':['#12112b','#25233d','#41405a','#f8f7ff','#c6c3da','#e4e1ff'],
   'Obsidian':['#0C0E12','#17191F','#282B33','#F5F5F5','#9296A0','#E4A15E'],
   'Amber Noir':['#100E0C','#1F1A17','#382E25','#FFF6EA','#BBAA98','#FFB358'],
   'Midnight Blue':['#090F1D','#131E32','#253651','#EDF5FF','#9BB1CC','#86B6FF'],
