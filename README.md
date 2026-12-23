@@ -1,5 +1,9 @@
 # VALDRÆX — 2027 Life OS
 
+## Life OS 1.1
+
+The Today greeting links to the next active routine or scheduled block. The clock counts down to its scheduled end, then to the end of grace. When several blocks overlap, the earliest active deadline takes priority. The routine card advances through unfinished tasks as you complete them. Open All routines to see the full record.
+
 ## Reports and appearance
 
 Open **Reports** or use the `#reports` link. Select a paired bar or a table row to update the monthly headline, completion gauge, task breakdown and trading metrics. Arrows change the six-month window. Current returns to this month. Download report saves the displayed six months in CSV format. Account selection applies to journal metrics only.

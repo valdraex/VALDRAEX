@@ -1,4 +1,4 @@
-const cacheName = 'valdraex-app-life-v16';
+const cacheName = 'valdraex-app-life-v17';
 const shell = ['index.html', 'style.css','life.css','life.mjs','planner.mjs','reports.mjs', 'ui.mjs', 'core.mjs','journal.mjs', 'icons.mjs', 'controls.mjs', 'icon.svg',
   'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'cinzel.woff2','dawn840.webp','crew840.webp','zoro540.webp','inter.woff2','wave720.webp','haki.webp','relics.webp','emblems.webp','bangers.woff2',
   'alpenglow.webp', 'waikato.webp', 'ridges.webp', 'stars.webp', 'chamonix.webp'].map(x => '/os/'+x);

@@ -1875,6 +1875,7 @@ quietMedia.addEventListener('change',e=>{
 });
 setInterval(()=>{
   if(document.hidden||opening)return;
+  if(!classic&&screen==='Home')life.tickClock();
   const video=root.querySelector('video');
   if(video){if(document.getElementById('cover')||video.getBoundingClientRect().bottom<0)video.pause();else if(video.paused)video.play().catch(()=>{})}
   let expired=false;
@@ -1987,7 +1988,7 @@ const controls = createControls({
 });
 const life=createLife({root,modal,prefs,setPref,db:()=>db,list,put,today,clockNow,istTime,nyTime,evaluateGroup,applicable,days,activities,tmpl,dialog,field,sel,area,esc,id,symbols,button,go,render,notice,pct,journal,stats,cash,exportData,phase,owner:()=>scope,open:handleAction,
   desk:k=>{section=k;deskDate=today();go('Trading')},status:()=>cloud?pending?'Syncing':syncIssue?'Sync paused':'Cloud workspace':'On this device'});
-window.addEventListener('hashchange',()=>{if(!classic&&location.hash==='#reports')go('Reports')});
+window.addEventListener('hashchange',()=>{if(!classic&&location.hash==='#reports')go('Reports');else if(!classic&&!location.hash&&screen==='Reports')go('Home')});
 window.addEventListener('vx-auth-ready', render);
 window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();

@@ -59,19 +59,62 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
   function scoreCard(s){
     return tile('Execution score','Target',`<button data-life="score" data-key="${current}" class="lx-score"><span class="lx-ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/><circle cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100-(s.value||0)}"/></svg><b>${pct(s.value)}</b></span><span><strong>${document.body.classList.contains('lx-glass')?pixelNumber(s.done):s.done}<em> / ${s.count}</em></strong>${hint('Tasks complete')}<span class="lx-chip">${s.rest?'Rest day':'In progress'}</span></span></button>${document.body.classList.contains('lx-glass')?'<div aria-hidden="true" class="rp-liquid" style="--fill:'+Math.round(s.value||0)+'%"><i></i><i></i><i></i></div>':''}`,tool('ChevronRight','Score breakdown','score',current),'lx-execution');
   }
+  function timeRemaining(end){
+    const seconds=Math.max(0,Math.ceil((end-clockNow())/1000));
+    const two=n=>String(n).padStart(2,'0');
+    return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(two).join(':');
+  }
+  function tickClock(){
+    for(const clock of root.querySelectorAll('[data-life-until]')){
+      const deadline=Number(clock.dataset.lifeUntil);
+      if(deadline<=clockNow()&&!modal.open&&!root.querySelector('input:focus,textarea:focus,select:focus')){
+        render();return;
+      }
+      clock.textContent=timeRemaining(deadline);
+    }
+  }
+  function liveBlock(s){
+    const open=s.groups.filter(g=>!g.closed&&g.tasks.some(t=>t.state==='pending'))
+      .map(g=>({title:g.name,action:'routine',key:g.name,...g}));
+    const slots=s.slots.filter(b=>['Upcoming','Active','Grace'].includes(b.state))
+      .map(b=>({...b,action:'slot',key:b.id}));
+    const instant=clockNow();
+    const ranked=[...open,...slots].map(b=>{
+      const later=instant<b.start,grace=instant>=b.end;
+      const until=later?b.start:grace?b.lock:b.end;
+      return {...b,later,grace,until};
+    }).filter(b=>b.until>instant).sort((a,b)=>Number(a.later)-Number(b.later)||a.until-b.until);
+    const top=ranked[0];
+    if(!top||s.rest)return '';
+    const stage=top.later?'Starts in':top.grace?'Grace ends in':'Ends in';
+    return lit(`<span>${esc(top.title)} <small>${stage.toLowerCase()}</small></span><time data-life-until="${top.until}">${timeRemaining(top.until)}</time>${I.ChevronRight}`,
+      top.action,top.key,'lx-live'+(top.grace?' lx-grace':''),`${top.title} · ${stage.replace(' in',' at')} ${istTime(new Date(top.until))} IST`);
+  }
+  function routineQueue(group){
+    if(!group)return hint('Rest day');
+    const tasks=group.tasks.filter(t=>t.state!=='N/A');
+    const remaining=tasks.filter(t=>t.state==='pending');
+    const label=group.active&&remaining.length?'Recording open':group.status;
+    const details=remaining.length?remaining.slice(0,4).map(t=>group.active
+      ?legacy(`<i></i>${esc(t.name)}`,'check',t.id,'lx-check')
+      :row(esc(t.name),hint(istTime(new Date(group.start))))).join(''):row(esc(label),I[group.done===group.count?'CircleCheck':'LockKeyhole']);
+    return row(`<b>${esc(group.name)}</b>`,hint(`${group.done}/${group.count}`))+
+      bar(group.count?group.done/group.count*100:0)+details+legacy('All routines','nav','Protocols','lx-link');
+  }
   function todayView(){
     const k=current,s=summary(k),m=memo(k),d=design(),y=+k.slice(0,4);
     const now=time(),elapsed=1+(Date.parse(k)-Date.parse(y+'-01-01'))/86400000;
     const length=(Date.parse((y+1)+'-01-01')-Date.parse(y+'-01-01'))/86400000;
     const greeting=phase()==='night'?'evening':phase();
-    const hero=`<section class="lx-tile lx-hero" data-view="${views.indexOf(d.image||'Alpenglow')}"><div class="lx-scenery" ${d.image?'data-explicit':''}></div><div class="lx-heroText"><span>${I.Calendar}${fmt(k)} · ${y}</span><h2>Good ${greeting},<br><em>${esc(prefs().name||d.name||'Deepak')}.</em></h2><div>${row(`${y} progress`,`${pct(100*elapsed/length)} · Day ${elapsed}`)}${bar(elapsed/length*100)}</div></div></section>`;
+    const hero=`<section class="lx-tile lx-hero" data-view="${views.indexOf(d.image||'Alpenglow')}"><div class="lx-scenery" ${d.image?'data-explicit':''}></div><div class="lx-heroText"><span>${I.Calendar}${fmt(k)} · ${y}</span><h2>Good ${greeting},<br><em>${esc(prefs().name||d.name||'Deepak')}.</em></h2>${liveBlock(s)}<div>${row(`${y} progress`,`${pct(100*elapsed/length)} · Day ${elapsed}`)}${bar(elapsed/length*100)}</div></div></section>`;
     const add=(i)=>tool('Plus','Add '+labels[i].toLowerCase(),'edit',i);
     const open=(i)=>tool('Pen','Edit '+labels[i].toLowerCase(),'edit',i);
     const events=[...s.groups.map(g=>({time:istTime(new Date(g.start)),title:g.name,status:g.status,action:'routine',key:g.name,active:g.active})),
       ...s.slots.map(b=>({time:b.time,title:b.title,status:b.state,action:'slot',key:b.id,active:['Active','Grace'].includes(b.state)})),
       ...activities(k).map(a=>({...a,status:'Activity',action:'activity',key:a.id}))].sort((a,b)=>a.time.localeCompare(b.time));
     const next=events.find(e=>e.time>now);
-    const active=s.groups.find(g=>g.active&&g.done<g.count)||s.groups.find(g=>!g.closed)||s.groups.at(-1);
+    const remaining=s.groups.filter(g=>!g.closed&&g.tasks.some(t=>t.state==='pending'));
+    const active=remaining.find(g=>g.active)||remaining[0]||s.groups.find(g=>g.active)||s.groups.at(-1);
     const market=istTime(nyTime(k,'09:30')),close=istTime(nyTime(k,'11:30'));
     const trades=journal().filter(t=>t.date===k),reviewed=trades.filter(t=>t.rules);
     const steps=['4H bias','1H structure','15M POI','Liquidity & SMT'];
@@ -82,7 +125,7 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     const content=[hero,scoreCard(s),
       widget(2,[0,1,2].map(i=>m.priorities?.[i]?tick({name:m.priorities[i],state:m['p'+i]?'Done':'',key:'p'+i}):lit(`<i>0${i+1}</i> Add priority`,'edit',2,'lx-check lx-add')).join(''),open(2)),
       widget(3,events.filter(e=>!focus||e.active||e===next||e.status==='Activity'&&e.time>=now).map(e=>lit(`<time>${e.time}</time><i></i><span>${esc(e.title)}</span>${hint(e.active?'Now':e.status==='Missed'?'Missed':e.status==='Done'?'Done':e===next?'Next':'')}`,e.action,e.key,'lx-event '+(e.active?'lx-now':e.status==='Missed'?'lx-missed':''))).join('')||hint(focus?'No active or upcoming blocks.':'No blocks scheduled'),tool('Plus','Add time block','block',k)),
-      widget(4,active?row(`<b>${esc(active.name)}</b>`,hint(`${active.done}/${active.count}`))+bar(active.done/active.count*100)+active.tasks.filter(t=>t.state!=='N/A').slice(0,4).map(t=>active.active&&t.state==='pending'?legacy(`<i></i>${esc(t.name)}`,'check',t.id,'lx-check'):row(esc(t.name),hint(['onTime','late'].includes(t.state)?'Done':active.closed?'Missed':istTime(new Date(active.start))))).join('')+legacy('All routines','nav','Protocols','lx-link'):hint('Rest day'),shortcut('ChevronRight','All routines','nav','Protocols')),
+      widget(4,routineQueue(active),shortcut('ChevronRight','All routines','nav','Protocols')),
       widget(5,s.habits.map(t=>tick(t)).join('')||hint('No habits scheduled'),open(5)),
       widget(6,`<div class="lx-ny"><span>New York</span>${hint(market+' – '+close+' IST')}</div>`+steps.map((name,i)=>tick({name,state:m['ny'+i]?'Done':'',key:'ny'+i})).join(''),tool('ChevronRight','Open plans','desk','Premarket')),
       widget(7,counts(trades.length,'entries')+row('Rules followed',`${reviewed.filter(t=>t.rules==='Followed').length} / ${reviewed.length} reviewed`)+lit('Open review '+I.Arrow,'desk','Execution review','lx-link'),shortcut('Plus','Log trade','trade')),
@@ -223,7 +266,7 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     return grid(tile('Appearance','Sun',`<div class="lx-swatches">${Object.entries(themeColors).map(([name,p])=>lit(`<i style="background:${p[1]};color:${p[5]}">${name===c.theme?I.Check:''}</i>${name}`,'theme',name,name===c.theme?'lx-chosen':'')).join('')}</div>`,tool('SlidersHorizontal','Customize appearance','appearance'),'lx-wide')+
       tile('Workspace','Settings',dock(lit('Appearance','appearance')+lit('Widgets','widgets')+legacy('Routine editor','template')+legacy('Reminders','reminders')+legacy('Settings & sync','settings')+lit('Classic mode','classic')))+
       tile('Personal setup','Profile',`<p>${esc(c.goals||'Set your goals, habits and trading rules.')}</p>`+dock(lit('Interview','setup')+lit('Export setup','json')+lit('Import setup','load')))+
-      tile('Data & backup','LockKeyhole',`<p>${esc(status())}. JSON backups include saved records. Keep them private.</p>`+dock(lit('Backup JSON','backup')+lit('Restore','restore')+lit('Trades CSV','csv')))+
+      tile('Data & backup','LockKeyhole',`<p>Life OS 1.1 · ${esc(status())}. JSON backups include saved records. Keep them private.</p>`+dock(lit('Backup JSON','backup')+lit('Restore','restore')+lit('Trades CSV','csv')))+
       tile('More tools','Waypoints',dock(['Protocols','Analytics','Calendar','Fitness','Journal','Profile','Voyage'].map(n=>legacy(n,'nav',n)).join('')+legacy('Focus timer','focus'))));
   }
   function appearance(){
@@ -474,6 +517,6 @@ const {root,modal,prefs,setPref,db,list,put,today,clockNow,istTime,nyTime,evalua
     if(['week','year','month'].includes(a))root.querySelector('.lx-body').classList.add('lx-enter');
   }
   for(const el of [root,modal])el.addEventListener('click',e=>action(e).catch(err=>notice(err.message)));
-  return {paint,refresh:()=>lastMinute!==time()&&!modal.open&&!root.querySelector('input:focus,textarea:focus,select:focus')};
+  return {paint,tickClock,refresh:()=>lastMinute!==time()&&!modal.open&&!root.querySelector('input:focus,textarea:focus,select:focus')};
 }
 

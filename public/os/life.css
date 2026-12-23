@@ -460,3 +460,15 @@ body.life.lx-glass .lx-rail{--lx-space:14px}
  .life.lx-glass .lx-hero:not(:has([data-explicit])){min-height:176px;padding:6px}
  .life .lx-tools button{font-size:.91em}
 }
+
+/* Today • current routine */
+.life .lx-body .lx-hero button.lx-live{width:100%;max-width:380px;border:1px solid #ffffff64;min-height:42px;padding:8px 12px;gap:8px;justify-content:flex-start;background:#15132d88;border-radius:30px;color:white;text-align:left;font-size:.9em;backdrop-filter:blur(12px)}
+.life.lx-glass .lx-hero:not(:has([data-explicit])) button.lx-live{background:var(--rp-glass);color:var(--fg);border-color:var(--rp-rim);box-shadow:var(--rp-shadow)}
+.life .lx-live span{min-width:0;overflow-wrap:anywhere}
+.life .lx-live time{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}
+.life .lx-main .lx-live small{color:inherit;font-size:.95em;opacity:.88}
+.life .lx-live .ico{width:15px}
+.life .lx-live.lx-grace time{background:#ffdfa7;color:#44250a;border-radius:15px;padding:2px 6px}
+.life .lx-body .lx-hero button.lx-live:hover{border-color:currentColor}
+.life .lx-heroText{min-width:0}
+@media(max-width:420px){.life .lx-body .lx-hero button.lx-live{padding-inline:10px;gap:5px}}
