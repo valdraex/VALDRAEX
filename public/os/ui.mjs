@@ -1,8 +1,11 @@
+import {createLife} from './life.mjs';
+import {execution, numeric, csvRows, liveTrade} from './journal.mjs';
 import {symbols} from './icons.mjs';
 import {createControls} from './controls.mjs';
 import {adjusted,clockNow,setClock,timedDay,windowFor,evaluateDay,evaluateGroup,recordTask,ranks,distances,voyage,template, newDay, today, offset, weekday, score, applicable, history, streak, nyTime, istTime, stats, net, risk} from './core.mjs';
 const root = document.querySelector('#root'), modal = document.querySelector('#modal');
-let scope = 'device', db = {}, day = today(), screen = 'Home', section = 'Trades', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
+const classic=sessionStorage.getItem('valdraex.classic')==='1';
+let scope = localStorage.getItem('valdraex.restore') || 'device', db = {}, day = today(), screen = 'Home', section = 'Overview', range = 30, calMode = 'Month', query = '', accountFilter = '', expanded = '', clockDay = today(), cloud = null, pending = 0, opening = false;
 const id = () => crypto.randomUUID(), esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const pct = v => v == null ? '—': Math.round(v)+'%', num = v => v == null ? '—': Number.isFinite(+v) ? Number((+v).toFixed(2)).toLocaleString('en-US'): '∞', cash = v => v == null ? '—': new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(v);
 const prefix = () => 'valdraex.v1.'+scope+'.';
@@ -99,7 +102,7 @@ const line = (label, val) => '<div class="metricline line"><span>'+label+'</span
 const empty = s => '<p class="empty">'+s+'</p>';
 const tabs = (values, active, act) => '<div class="tabs">'+values.map(v => button(v, act, v, v === active ? 'active': '')).join('')+'</div>';
 const dateTitle = k => new Date(k+'T12:00Z').toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'});
-const journal = () => list('trade').filter(t=>!t.deleted), accounts = () => list('account'), selected = () => accounts().find(a => a.id === prefs().active) || accounts()[0];
+const journal = () => list('trade').filter(liveTrade), accounts = () => list('account'), selected = () => accounts().find(a => a.id === prefs().active) || accounts()[0];
 const times=(g,k)=>{const {start,end}=windowFor(g,k);return [istTime(new Date(start)),istTime(new Date(end))]};
 const average = rows => rows.length ? rows.reduce((s, r) => s+r.v, 0)/rows.length: null;
 function periods(){
@@ -142,6 +145,7 @@ function phase(){
 }
 const scenes = {dawn:'Gear Five',zoro:'Zoro',crew:'Straw Hats',voyage:'Grand voyage',auto:'Time of day', alpenglow:'Alpenglow', waikato:'Waikato', chamonix:'Chamonix', ridges:'Twilight', stars:'Starlight'};
 function updateScene(){
+  if(!classic)return;
   const current = phase();
   const choice = prefs().scene || 'dawn';
   const scene = choice === 'auto'
@@ -192,7 +196,7 @@ function home(){
   const modules = {
     protocols: card('Today’s protocols', schedule || empty('Rest day'), jump('Protocols','View all')),
     goals: card(icon('Target')+'Goals & milestones', goalList(), button(icon('Plus')+' Goal', 'goal')),
-    trading: card(icon('Trading')+'Trading desk', line('4H bias',esc(db['premarket~'+today()]?.bias||'Not recorded'))+(a ? line('Account',esc(a.status||'Active'))+line('Daily limit',cash(a.size*a.daily/100))+ '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', stats(ts).count?cash(stats(ts).sum):'—')+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.')), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
+    trading: card(icon('Trading')+'Trading desk', line('4H bias',esc(list('plan').find(p=>p.account===a?.id && p.period==='Daily' && p.date===today())?.bias||db['premarket~'+today()]?.bias||'Not recorded'))+(a ? line('Account',esc(a.status||'Active'))+line('Daily limit',cash(a.size*a.daily/100))+ '<h3>'+esc(a.name)+'</h3>'+line('Today’s net P&L', stats(ts).observed?cash(stats(ts).sum):'—')+line('Risk remaining', cash(risk(a, ts, today()).left))+line('Rule adherence', pct(adherence(ts))): empty('Add an account to track risk and execution.')), button(a ? 'Open': 'Add account', a ? 'desk': 'account')),
     consistency: card(icon('Analytics')+'Consistency', heat()+'<div class="heat-key"><small>Last 56 days</small><small><i class="partial"></i>Partial <i class="done"></i>Target met</small></div>',jump('Analytics','Details')),
     next: card(icon('Clock3')+'Up next','<div id="upNext" data-minute="'+istTime(new Date(clockNow()))+'">'+upcoming()+'</div>',jump('Calendar','Calendar')),
     fitness: card(icon('Fitness')+'Fitness', fitnessSummary(), jump('Fitness')),
@@ -235,22 +239,102 @@ function goalList(){
     button(+g.progress>=+g.target?'Completed':'Update', 'goal', g.id)+
     '</div>').join('') || empty('Set a milestone with a target and deadline.')
 }
+let deskDate='', reviewQuestion='Did I follow the plan?', bluntReview=false, allDates=false;
+const dateAtDesk=()=>deskDate||today();
+const deskAccount=()=>accounts().find(a=>a.id===accountFilter)||selected();
+const allEntries=()=>list('trade').filter(t=>!t.deleted);
+const accountPlans=()=>list('plan').filter(p=>p.account===deskAccount()?.id);
+const scopedRows=()=>allEntries().filter(t=>t.account===deskAccount()?.id);
+const dayRows=()=>scopedRows().filter(t=>t.date===dateAtDesk());
+const planForDate=()=>accountPlans().find(p=>p.period==='Daily' && p.date===dateAtDesk());
 function trading(){
-  const a = selected();
-  return tabs(['Trades', 'Premarket', 'Accounts', 'Execution review'], section, 'section')+(
-    section === 'Premarket' ? card('Premarket plans', list('premarket').sort((x,y) => y.date.localeCompare(x.date)).map(p =>
-      '<div class="line spread"><div><b>'+esc(p.date)+'</b><br><small>'+esc(p.bias || 'Bias pending')+'</small></div>'+button('Open plan','premarket',p.date)+'</div>').join('')
-      || empty('Record bias, liquidity and scenarios before the New York session.'), button('Today’s plan','premarket',today(), 'primary')) :
-    section === 'Accounts' ? card('Trading accounts', accounts().map(a => '<div class="line spread"><div><b>'+esc(a.name)+'</b><br><small>'+esc(a.firm)+' · '+esc(a.stage)+' · '+cash(a.size)+'</small></div>'+button('Edit', 'account', a.id)+'</div>'+
-    accountMetrics(a)).join('') || empty('Create your first account.'), button('+ Account', 'account')): section === 'Execution review' ? card('Actual vs backtested', list('pair').map(p => pairView(p)).join('') || empty('Pair a live trade with a rule-based replay, or record a missed setup.'), button('+ Review', 'pair')): card('Trade journal', '<div class="fields"><label>Search<input id="query" value="'+esc(query)+
-    '" placeholder="Instrument, setup or lesson"></label><label>Account<select id="accountFilter"><option value="">All accounts</option>'+
-    accountOptions(accountFilter)+
-    '</select></label><label>Sort<select id="tradeSort">'+opts(['Newest','Oldest','Net P&L'],sortTrades)+'</select></label></div><div id="tradeRows">'+
+  const a=deskAccount(), date=dateAtDesk(), plan=planForDate();
+  const nav=[['Overview','Overview'],['Premarket','Plans'],['Trades','Journal'],['Execution review','Review']];
+  const header='<div class="desk-tools"><label>Trading account<select id="deskAccount">'+(a?accountOptions(a.id):'<option>No account yet</option>')+'</select></label>'+
+    field('deskDate','Trading date · IST',date,'date','id="deskDate" required')+
+    button('Account settings','section','Accounts')+'</div><div class="tabs desk-tabs">'+nav.map(([k,v])=>button(v,'section',k,k===section?'active':'')).join('')+'</div>';
+  if(section==='Accounts')return header+legacyTrading();
+  if(!a)return header+card('Set up your trading journal',empty('Add an account to start a plan and record risk in its currency.'),button('Add account','account','','primary'));
+  if(section==='Premarket')return header+card('Plans & playbook',accountPlans().sort((a,b)=>b.date.localeCompare(a.date)).map(p=>line(esc(p.period+' · '+p.date+' · '+p.instrument),button('Open','editPlan',p.id)+(p.period==='Daily'?'':button('Use for this day','usePlan',p.id))+(p.decision==='No trade'?'':button('Log trade','fromPlan',p.id)))).join('')||empty('No plans saved for this account.'),button('New plan','editPlan','','primary'))+card('Earlier premarket notes',list('premarket').map(p=>line(esc(p.date+' · '+(p.bias||'')),button('Open','premarket',p.date))).join('')||empty('No earlier notes.'),button('Premarket note','premarket',date));
+  if(section==='Trades')return header+legacyTrading();
+  if(section==='Execution review')return header+reviewDesk();
+  const daily=dayRows().filter(liveTrade),s=stats(daily);
+  const summary=[['Observed balance',cash(numeric(a.balance))],['Observed equity',cash(numeric(a.equity))],['Risk remaining',cash(risk(a,journal(),date).left)],['Realized net P&L',daily.some(t=>net(t)!==null)?cash(s.sum):'—'],['Day discipline',pct(score(db['day~'+date]))]];
+  return header+'<div class="desk-metrics">'+summary.map(([l,v])=>metric(l,v)).join('')+'</div>'+card('Session plan',plan?'<h3>'+esc(plan.instrument)+' · '+esc(plan.bias)+'</h3><p>'+esc(plan.trigger||plan.noTradeReason||'No trigger recorded.')+'</p>':empty('Choose the setup and invalidation before the session.'),plan?(plan.decision==='No trade'?button('Open no-trade plan','editPlan',plan.id):button('Log trade from plan','fromPlan',plan.id,'primary')):button('Plan this session','editPlan','','primary'))+
+    card('Recent entries','<div id="tradeRows">'+tradeRows(5)+'</div>',button('Log trade','trade'))+
+    '<details><summary>Account data & imports</summary>'+line('Last observation',esc(a.observations?.at(-1)?.at||'No timestamp recorded'))+line('Floating P&L','Unavailable · no live feed')+line('MT5','Bridge disconnected')+button('Import broker CSV','csvImport')+'</details>';
+}
+const planInputs=[['readiness','Emotional readiness'],['primaryScenario','Primary scenario'],['alternateScenario','Alternative scenario'],['rth','RTH perspective and gaps'],['instrument','Instrument'],['news','Economic events'],['structure','1H structure'],['poi','15M point of interest'],['trigger','1M entry trigger'],['liquidity','Liquidity target'],['invalidation','Invalidation'],['entry','Planned entry'],['stop','Stop'],['target','Primary target'],['targets','Additional targets'],['budget','Risk budget (USD)'],['bull','Bullish scenario'],['bear','Bearish scenario'],['neutral','Neutral scenario'],['noTradeReason','Stand-aside reason']];
+const nyInputs=[['bsl','Nearest unswept RTH BSL'],['ssl','Nearest unswept RTH SSL'],['rthHigh','Current RTH high'],['rthLow','Current RTH low'],['prevHigh','Previous RTH high'],['prevLow','Previous RTH low'],['ndog','NDOG'],['nwog','NWOG'],['org','Opening range gap'],['ce','Consequent encroachment'],['smt','SMT'],['sweep','Sweep'],['displacement','Displacement'],['fvg','FVG / inversion']];
+function draftForm(key){
+  const f=modal.querySelector('form');
+  f.addEventListener('input',()=>{const data=Object.fromEntries([...new FormData(f)].filter(([,v])=>typeof v==='string'));localStorage.setItem(key,JSON.stringify(data))});
+}
+function editPlan(k,base){
+  const a=deskAccount();if(!a)return account();
+  const key='valdraex.journal-drafts.'+scope+'.plan.'+a.id+'.'+(k||dateAtDesk()),draft=JSON.parse(localStorage.getItem(key)||'{}');
+  const p={id:id(),account:a.id,date:dateAtDesk(),period:'Daily',session:'New York',...(base?{...base,id:id(),date:dateAtDesk(),period:'Daily'}:{}),...db['plan~'+k],...draft};
+  const inputs=fields=>fields.map(([n,label])=>field(n,label,p[n],'text',n==='instrument'?'required':'')).join('');
+  dialog(k?'Edit plan':'Session plan','<div class="fields">'+sel('period','Plan type',['Daily','Weekly','Playbook'],p.period)+field('date','Trading date',p.date,'date','required')+sel('session','Session',['New York','London','Asia','Other'],p.session)+sel('bias','4H bias',['Neutral','Bullish','Bearish'],p.bias)+sel('decision','Session decision',['Seek setup','No trade'],p.decision)+inputs(planInputs)+'</div><details><summary>New York levels & confirmations</summary><div class="fields">'+inputs(nyInputs)+'</div></details>'+fileField('chart','Annotated plan chart')+photo(p.chart)+area('annotation','Chart notes',p.annotation),async v=>{
+    if(v.decision==='No trade'&&!v.noTradeReason.trim())throw Error('Record the reason for standing aside.');
+    const owner=scope,chart=await imageStore(v.chart,p.chart);if(scope!==owner)throw Error('Workspace changed.');
+    put('plan~'+p.id,{...p,...v,chart,version:2,updatedAt:new Date().toISOString()});localStorage.removeItem(key);
+  },()=>draftForm(key));
+}
+function tradeDetails(k){
+  const t=db['trade~'+k];if(!t)return;
+  dialog(t.instrument+' · '+(t.kind||'Actual'),line('Account',esc(db['account~'+t.account]?.name))+line('Trading date',esc(t.date))+
+    line('Net realized P&L',cash(net(t)))+line('Original all-in risk',cash(t.risk))+line('Realized R',num(t.risk>0&&net(t)!==null?net(t)/t.risk:null))+
+    line('Execution',esc(t.direction||'—')+' · '+num(t.qty)+' '+esc(t.unit||'size units'))+line('Rule adherence',esc(t.rules||'Unassessed'))+
+    (t.planSnapshot?line('Original trigger',esc(t.planSnapshot.trigger)):'')+
+    '<p>'+esc(t.lesson||'No lesson recorded.')+'</p>'+photo(t.before)+photo(t.after)+'<button type="button" id="editExecution">Edit execution</button>',null,()=>{modal.querySelector('#editExecution').onclick=()=>trade(k)});
+  modal.classList.add('trade-drawer');
+}
+function importBroker(){
+  const a=deskAccount();if(!a)return account();
+  dialog('Import broker CSV','<p>Import closed executions for '+esc(a.name)+'. Required columns: ticket, date, instrument, net. Optional: time (IST), direction, setup. Net is already after costs in USD.</p><label>CSV file<input type="file" name="csv" accept=".csv,text/csv" required></label>',async v=>{
+    const rows=csvRows(await v.csv.text()),owner=scope,seen=new Set(),batch=[];
+    for(const row of rows){if(row.kind&&!['Actual','Unplanned'].includes(row.kind))continue;if(row.account&&row.account!==a.id)throw Error('This CSV contains a different account. Select a single-account export.');const unique=a.id+'|'+row.ticket;if(seen.has(unique))continue;seen.add(unique);
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(unique));const rid='mt-'+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+      if(db['trade~'+rid]||list('trade').some(t=>t.account===a.id&&(t.id===row.ticket||t.brokerTicket===row.ticket)))continue;
+      batch.push({id:rid,version:2,kind:'Actual',account:a.id,date:row.date,time:row.time,instrument:row.instrument,direction:row.direction,model:row.setup,pnl:row.net,netValue:+row.net,fees:0,risk:null,brokerTicket:row.ticket,updatedAt:new Date().toISOString()});
+    }
+    if(owner!==scope)throw Error('Workspace changed.');
+    for(const t of batch)put('trade~'+t.id,t);
+    if(!batch.length)throw Error('No new live tickets for this account.');
+  });
+}
+function reviewDesk(){
+  const date=dateAtDesk(),rows=dayRows().filter(liveTrade),all=scopedRows().filter(liveTrade),s=stats(rows);
+  const weeks=periods(),reviewed=rows.filter(t=>t.rules),bad=rows.filter(t=>t.rules==='Violated'),losses=rows.filter(t=>t.rules==='Followed'&&net(t)<0);
+  const links=ts=>ts.map(t=>button(esc(t.instrument+' '+(t.time||t.date)),'trade',t.id)).join(' ');
+  let answer;
+  if(reviewQuestion==='Compare weeks'){
+    const monday=offset(date,-((weekday(date)+6)%7)),cur=all.filter(t=>t.date>=monday&&t.date<=date),prior=all.filter(t=>t.date>=offset(monday,-7)&&t.date<=offset(date,-7));
+    answer=stats(cur).observed&&stats(prior).observed?'Week to date '+cash(stats(cur).sum)+' vs '+cash(stats(prior).sum)+' for the same days last week. '+links([...cur,...prior]):'Both weeks need observations before a comparison is possible.';
+  }else if(reviewQuestion==='Costliest mistakes'){
+    const totals=new Map();for(const t of bad.filter(t=>t.mistake&&t.risk>0&&net(t)<0))totals.set(t.mistake,(totals.get(t.mistake)||0)+net(t)/t.risk);
+    answer=[...totals].sort((a,b)=>a[1]-b[1]).map(([m,r])=>esc(m)+' · '+num(r)+'R').join('<br>')||'No tagged losing violations with a known original risk.';answer+=' '+links(bad);
+  }else{const linked=rows.filter(t=>t.planSnapshot&&t.rules);answer=linked.length?linked.filter(t=>t.rules==='Followed').length+' of '+linked.length+' linked executions were marked rule-following. '+links(linked):'Insufficient evidence. Link an execution to a plan and record rule adherence.'}
+  const matched=rows.filter(t=>t.planSnapshot).map(t=>{const p=t.planSnapshot,delta=numeric(p.entry)!==null&&numeric(t.entry)!==null?t.entry-p.entry:null;
+    const replay=list('pair').find(x=>x.trade===t.id);return '<div class="compare-grid"><article><small>PLANNED</small><h3>'+esc(p.instrument)+'</h3>'+esc(p.trigger)+photo(p.chart)+'</article><article><small>ACTUAL</small><h3>'+cash(net(t))+'</h3>Entry deviation '+num(delta)+' · risk '+cash(t.risk)+' · '+num(t.risk>0&&net(t)!==null?net(t)/t.risk:null)+'R<p>'+esc(t.rules)+' · '+esc(t.lesson)+'</p>'+photo(t.after||t.before)+'</article><article><small>BACKTESTED</small><h3>'+num(replay?+replay.r:null)+' R</h3>'+esc(replay?.plan||'No paired replay')+photo(replay?.image||t.backtest)+'</article></div>'}).join('');
+  const breakdown=['model','instrument','session','mistake'].map(k=>'<details><summary>By '+(k==='model'?'setup':k)+'</summary>'+Object.entries(Object.groupBy(rows,t=>t[k]||'Unspecified')).map(([v,ts])=>line(esc(v),cash(stats(ts).observed?stats(ts).sum:null)+' · '+ts.length+' entries')).join('')+'</details>').join('');
+  return card('Execution review',matched||empty('Link an actual trade to a plan to compare the original entry, risk and chart.'),button('Pair a replay','pair'))+
+    card('Journal assistant',tabs(['Did I follow the plan?','Costliest mistakes','Compare weeks'],reviewQuestion,'askReview')+'<p>'+answer+'</p>'+button(bluntReview?'Hide correction':'Accountability feedback','blunt')+(bluntReview?'<p>'+ (bad.length?'Write the violated rule into the next plan’s entry trigger.':'Record the trigger and rule outcome on your next execution.')+'</p>':''))+
+    card('Performance · '+esc(date),line('Closed sample',s.count)+line('Win rate',pct(s.win))+line('Profit factor',num(Number.isFinite(s.pf)?s.pf:null))+line('Expectancy · average realized R',num(s.r))+line('Recorded drawdown',cash(s.count?s.dd:null))+line('Profitable violations',bad.filter(t=>net(t)>0).length)+line('Rule-following losses',losses.length)+line('Rule assessments',reviewed.length)+spark(s.curve)+breakdown+'<small>Curve shows cumulative net P&L. Profit factor divides gross winning net results by gross losing net results. R uses frozen initial risk.</small>')+
+    card('Discipline history',heat()+line('This week',pct(weeks.week))+line('This month',pct(weeks.month)))+
+    card('Replay journal',list('pair').filter(p=>p.account===deskAccount()?.id||scopedRows().some(t=>t.id===p.trade)||(!p.account&&!p.trade&&accounts().length===1)).map(pairView).join('')||empty('No linked backtests.'));
+}
+
+function legacyTrading(){
+  return (section === 'Accounts' ? card('Trading accounts', accounts().map(a => '<div class="line spread"><div><b>'+esc(a.name)+'</b><br><small>'+esc(a.firm)+' · '+esc(a.stage)+' · '+cash(a.size)+'</small></div>'+button('Edit', 'account', a.id)+'</div>'+
+    accountMetrics(a)).join('') || empty('Create your first account.'), button('+ Account', 'account')): card('Trade journal', '<div class="fields"><label>Search<input id="query" value="'+esc(query)+
+    '" placeholder="Instrument, setup or lesson"></label><label>Date filter<select id="deskRange">'+opts(['Selected day','All dates'],allDates?'All dates':'Selected day')+'</select></label><label>Sort<select id="tradeSort">'+opts(['Newest','Oldest','Net P&L'],sortTrades)+'</select></label></div><div id="tradeRows">'+
     tradeRows()+
     '</div>', button('+ Trade', 'trade'))+
-    (list('trade').some(t=>t.deleted)?'<details><summary>Removed trades</summary>'+list('trade').filter(t=>t.deleted).map(t=>line(esc(t.date+' · '+t.instrument),button('Restore','restoreTrade',t.id))).join('')+'</details>':'')+
+    (list('trade').some(t=>t.deleted&&t.account===deskAccount()?.id)?'<details><summary>Removed trades</summary>'+list('trade').filter(t=>t.deleted&&t.account===deskAccount()?.id).map(t=>line(esc(t.date+' · '+t.instrument),button('Restore','restoreTrade',t.id))).join('')+'</details>':'')+
     '<div class="actions sub">'+
-    button('Record no-trade day', 'noTrade')+(
+    button('Import CSV','csvImport')+button('Export CSV','deskExport')+button('Record no-trade day', 'noTrade')+(
     db['day~'+today()].noTrade ? '<small>Recorded for today</small>': '')+
     '</div>')
 }
@@ -259,7 +343,7 @@ function accountMetrics(a){
   return '<small>Manual records · USD</small>'+
     line('Observed equity', a.equity !== '' && a.equity != null ? cash(+a.equity): '—')+
     line('Observed balance', a.balance !== '' && a.balance != null ? cash(+a.balance): '—')+
-    line('Net P&L', s.count ? cash(s.sum) : '—')+
+    line('Net P&L', s.observed ? cash(s.sum) : '—')+
     line('Closed P&L drawdown', s.count ? cash(s.dd) : '—')+
     line('Daily loss limit',cash(a.size*a.loss/100))+line('Daily budget left', cash(risk(a, journal(), today()).left))+
     line('Payouts recorded', a.payouts !== '' && a.payouts != null ? cash(+a.payouts) : '—')+
@@ -282,14 +366,18 @@ function premarket(k){
     v => put('premarket~'+v.date,v));
 }
 const accountOptions = v => accounts().map(a => '<option value="'+esc(a.id)+'" '+(a.id === v ? 'selected': '')+'>'+esc(a.name)+'</option>').join('');
-function tradeRows(){
-  const rows = journal().filter(t => (!accountFilter || t.account === accountFilter) && [t.instrument, t.model, t.lesson, t.date].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sortTrades==='Net P&L'?(net(b)??-Infinity)-(net(a)??-Infinity):(sortTrades==='Oldest'?-1:1)*(b.date+b.time).localeCompare(a.date+a.time));
-  return rows.map(t => '<div class="line spread"><div><b>'+esc(t.instrument)+'</b> · '+esc(t.direction)+'<br><small>'+esc(t.date)+' · '+esc(t.time)+' IST · '+esc(t.rules)+
-    '</small></div><div class="row"><strong>'+
-    cash(net(t))+
-    '</strong>'+
-    button('Edit', 'trade', t.id)+button(icon('Trash2')+'<span class="sr">Delete trade</span>','deleteTrade',t.id,'round')+
-    '</div></div>').join('') || empty('No matching trades.')
+function tradeRows(limit){
+  const rows = scopedRows().filter(t => (allDates || t.date===dateAtDesk()) && [t.instrument, t.model, t.lesson, t.date].join(' ').toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sortTrades==='Net P&L'?(net(b)??-Infinity)-(net(a)??-Infinity):(sortTrades==='Oldest'?-1:1)*(b.date+b.time).localeCompare(a.date+a.time));
+  if(!rows.length)return empty('No matching trades.');
+  const body=rows.slice(0,limit??rows.length).map(t=>{
+    const result=net(t),cls=result>0?'gain':result<0?'loss':'';
+    return '<tr><th scope="row">'+button(esc(t.instrument),'tradeDetails',t.id,'entry-name')+'<small>'+esc(t.kind||'Actual')+'</small></th>'+
+      '<td>'+esc(t.date)+'<small>'+esc(t.time?t.time+' IST':'Time unrecorded')+'</small></td>'+
+      '<td>'+esc(t.direction||'—')+'<small>'+esc([t.qty,t.unit].filter(Boolean).join(' '))+'</small></td>'+
+      '<td class="'+cls+'">'+(result>0?'+':'')+cash(result)+'</td><td>'+esc(t.rules||'Unassessed')+'</td>'+
+      '<td><div class="actions">'+button('Edit','trade',t.id)+button(icon('Trash2')+'<span class="sr">Delete trade</span>','deleteTrade',t.id,'round')+'</div></td></tr>';
+  }).join('');
+  return '<table class="journal-table"><thead><tr>'+['Instrument','Execution date','Position','Net realized','Rules','Actions'].map(l=>'<th scope="col">'+l+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
 }
 function pairView(p){
   const t = journal().find(t=>t.id===p.trade);
@@ -411,11 +499,11 @@ function analytics(){
       run.n++
     }else run = null
   }
-  const groupBy = field => Object.entries(Object.groupBy(ts, t => t[field] || 'Unspecified')).map(([k, v]) => line(esc(k), stats(v).count?cash(stats(v).sum):'—')).join('') || empty('No trades recorded.');
+  const groupBy = field => Object.entries(Object.groupBy(ts, t => t[field] || 'Unspecified')).map(([k, v]) => line(esc(k), stats(v).observed?cash(stats(v).sum):'—')).join('') || empty('No trades recorded.');
   return '<div class="spread">'+tabs(['7', '30', '90'], String(range), 'range')+'<label>Account<select id="accountFilter"><option value="">All accounts</option>'+accountOptions(accountFilter)+
     '</select></label></div><div class="metrics">'+
     [
-    ['Net P&L', s.count ? cash(s.sum): '—'],
+    ['Net P&L', s.observed ? cash(s.sum): '—'],
     ['Win rate', pct(s.win)],
     ['Profit factor', num(s.pf)],
     ['Average R', num(s.r)],
@@ -469,10 +557,11 @@ function render(){
   const navButton = n => '<button data-act="nav" data-arg="'+n+'" title="'+navLabel(n)+'" aria-label="'+(n==='Home'?'Home dashboard':navLabel(n))+'" '+
     (screen === n ? 'aria-current="page" ' : '')+'class="'+(n === screen ? 'active ' : '')+(extraNavs.includes(n) ? 'desktop-nav' : '')+'">'+icon(n)+'<span>'+(n==='Trading'?'Trading<span class="nav-detail"> journal</span>':n==='Home'?'<span class="nav-detail">Dashboard</span><span class="nav-short">Home</span>':navLabel(n))+'</span></button>';
   const views = {Home:home, Protocols:protocol, Trading:trading, Calendar:calendar, Analytics:analytics, Journal:journalView, Fitness:fitness, Profile:profile,Voyage:voyageMap};
+  if(!classic){life.paint(screen,views,sub,controls);controls.tick();hydrateImages(root);return}
   root.innerHTML = '<aside><div class="brand"><img src="/os/icon.svg" alt=""><div>VALDRÆX<small>PIRATE KING EDITION</small></div></div><nav aria-label="Workspace">'+
     '<small>Captain’s log</small>'+navs.map(navButton).join('')+'<small>Activity</small>'+extraNavs.map(navButton).join('')+
     '</nav><footer>'+
-    '<button data-act="settings" aria-label="Settings" title="Settings">'+icon('Gear')+'<span>Settings</span></button>'+
+    '<button data-act="lifeMode">Life OS</button><button data-act="settings" aria-label="Settings" title="Settings">'+icon('Gear')+'<span>Settings</span></button>'+
     '<button data-act="collapse" aria-label="'+(prefs().slim ? 'Expand' : 'Collapse')+' sidebar" title="Toggle sidebar">'+icon(prefs().slim ? 'Expand' : 'Collapse')+'<span>Collapse</span></button>'+
     '</footer></aside><main class="'+(homeScreen ? 'today-view' : 'workspace-view')+'"><div class="top">'+
     '<span class="mobile-brand"><img src="/os/icon.svg" alt="">VALDRÆX</span><span class="status" role="status"><span class="dot"></span>'+ (
@@ -514,6 +603,7 @@ const sel = (name, title, values, v) => '<label>'+esc(title)+'<select name="'+na
 const area = (name, title, v = '') => '<label class="wide">'+esc(title)+'<textarea name="'+name+'">'+esc(v)+'</textarea></label>';
 const fileField = (name, title) => '<label>'+title+'<input type="file" name="'+name+'" accept="image/jpeg,image/png,image/webp"></label>';
 function dialog(title, body, save, after){
+  modal.classList.remove('trade-drawer');
   if (modal.open)modal.close();
   modal.innerHTML = '<header><h2 id="dialog-title">'+esc(title)+'</h2><button class="round" aria-label="Close" id="close">'+icon('X')+'</button></header><form>'+body+(save ? '<button class="primary">Save</button>': '')+'</form>';
   modal.setAttribute('aria-labelledby','dialog-title');
@@ -798,13 +888,17 @@ async function hydrateImages(el){
     }
   }
 }
-function trade(k){
+function trade(k, plan){
   if (!accounts().length){
     account();
     notice('Create an account before logging a trade.');
     return
   }
-  const t = db['trade~'+k] || {id: id(), account: selected().id, date: today(), time: istTime(new Date(clockNow())), instrument: 'NAS100', session: 'New York'};
+  const existing=db['trade~'+k],a0=screen==='Trading'?deskAccount():selected();
+  if(existing?.brokerTicket){dialog('Imported execution',line('Broker ticket',esc(existing.brokerTicket))+line('Reconciled net',cash(net(existing)))+field('mistake','Mistake tag',existing.mistake)+area('lesson','Lessons',existing.lesson)+sel('rules','Rules',['','Followed','Violated'],existing.rules),v=>put('trade~'+k,{...existing,...v}));return}
+  const dk='valdraex.journal-drafts.'+scope+'.trade.'+a0.id+'.'+(k||plan?.id||dateAtDesk()),draft=JSON.parse(localStorage.getItem(dk)||'{}');
+  const t={id:id(),account:a0.id,date:screen==='Trading'?dateAtDesk():today(),time:istTime(new Date(clockNow())),instrument:'NAS100',session:'New York',
+    ...(plan?{date:plan.period==='Daily'?plan.date:dateAtDesk(),planId:plan.id,planSnapshot:structuredClone(plan),instrument:plan.instrument,session:plan.session,fourHour:plan.bias,structure:plan.structure,liquidity:plan.liquidity,model:plan.trigger,entry:plan.entry,stop:plan.stop,target:plan.target}:{}),...existing,...draft};
   const prices = [
     ['entry', 'Entry price'],
     ['stop', 'Stop loss'],
@@ -815,13 +909,18 @@ function trade(k){
     ['pnl', 'Gross realized P&L (blank if open)']
   ];
   dialog(k ? 'Edit trade': 'Log trade', '<div class="fields"><label>Trading account<select name="account">'+accountOptions(t.account)+'</select></label>'+field('instrument', 'Instrument', t.instrument, 'text', 'required')+
-    field('date', 'Trade date (IST)', t.date, 'date', 'required max="'+today()+'"')+
-    field('time', 'Entry time (IST)', t.time, 'time', 'required')+
+    field('date', 'Trading date (session ledger)', t.date, 'date', 'required max="'+today()+'"')+
+    field('executionDate','Fill date in India (if different)',t.executionDate,'date')+field('time', 'Entry time (IST)', t.time, 'time', 'required')+
     sel('direction', 'Direction', ['Long', 'Short'], t.direction)+
     sel('session', 'Session', ['New York', 'London', 'Asia', 'Other'], t.session)+
-    prices.map(([name, label], i) => field(name, label, t[name] ?? (name === 'point' ? db['account~'+t.account].point: name === 'fees' ? 0: ''), 'number', 'step="any" '+(i<5 ? 'required min=".00000001"': name === 'fees' ? 'min="0"': ''))).join('')+
+    sel('kind','Execution type',['Actual','Unplanned','Missed','Backtested'],t.kind||(plan?'Actual':'Unplanned'))+
+    sel('unit','Size unit',['Lots','Contracts','Units'],t.unit)+sel('valuation','Point valuation',['Verified point value','Tick specification','Completed reference'],t.valuation)+
+    field('source','Contract specification or reference trade',t.source,'text','required')+
+    field('preBalance','Pre-trade balance (USD)',t.preBalance||(a0.balance||a0.size),'number','step="any" required min=".01"')+
+    field('estimatedCosts','Estimated total costs (USD)',t.estimatedCosts??'','number','step="any" min="0"')+
+    prices.map(([name, label], i) => field(name, label, t[name] ?? (name === 'point' ? '': name === 'fees' ? 0: ''), 'number', 'step="any" '+(i<3 ? 'required min=".00000001"': name === 'fees' ? 'min="0"': ''))).join('')+
     field('exit','Exit price',t.exit,'number','step="any" min="0"')+
-    field('slippage','Slippage cost (USD)',t.slippage,'number','step="any" min="0"')+
+    field('slippage','Additional execution cost (USD; manual P&L only)',t.slippage,'number','step="any" min="0"')+
     field('actualRisk','Actual risk (USD)',t.actualRisk,'number','step="any" min="0"')+
     sel('entryCheck','1M entry confirmation',['Unrecorded','Confirmed','Absent'],t.entryCheck)+
     sel('rules', 'Rule adherence', ['', 'Followed', 'Violated'], t.rules)+
@@ -829,6 +928,12 @@ function trade(k){
     sel('smt', 'SMT confirmation', ['Not required', 'Confirmed', 'Absent'], t.smt)+
     sel('sweep', 'Liquidity sweep', ['Unrecorded', 'Confirmed', 'Absent'], t.sweep)+
     sel('inversion', 'Inversion entry', ['Unrecorded', 'Confirmed', 'Absent'], t.inversion)+
+    field('entryReason','Reason for entry',t.entryReason)+field('exitReason','Reason for exit',t.exitReason)+field('mistake','Mistake tag',t.mistake)+
+    '<details class="wide"><summary>Fills, contract specification & reconciliation</summary><div class="fields">'+
+    field('refEntry','Reference entry',t.refEntry,'number','step="any"')+field('refExit','Reference exit',t.refExit,'number','step="any"')+field('refQty','Reference size in selected units',t.refQty,'number','step="any"')+field('refGross','Reference gross P&L (USD)',t.refGross,'number','step="any"')+field('tickSize','Tick size',t.tickSize,'number','step="any"')+field('tickValue','Value per tick per size unit',t.tickValue,'number','step="any"')+
+    field('currency','Point-value currency',t.currency||'USD')+field('fx','USD per currency unit',t.fx,'number','step="any"')+
+    field('swap','Signed swap (USD)',t.swap,'number','step="any"')+field('importNet','Broker net for reconciliation',t.importNet,'number','step="any"')+
+    area('fills','Entry fills · one size, price per line',t.fills)+area('exits','Partial exits · one size, price per line',t.exits)+'</div></details>'+
     area('lesson', 'Mistakes, violations and lessons', t.lesson)+
     fileField('before', 'Before screenshot')+
     fileField('after', 'After screenshot')+
@@ -836,35 +941,51 @@ function trade(k){
     photo(t.before)+
     photo(t.after)+area('annotations', 'Screenshot annotations', t.annotations)+
     '</div><output id="estimate"></output>', async v => {
-    const a = db['account~'+v.account], other = journal().filter(x => x.id !== t.id), calc = tradeCalc(v, a, other);
-    if (!calc.valid)throw Error('Check stop and target placement for the selected direction.');
-    if (db['day~'+v.date]?.noTrade)throw Error('This date has a saved no-trade declaration. Check the trade date.');
+    if(v.kind==='Missed'){
+      const owner=scope,before=await imageStore(v.before,t.before),after=await imageStore(v.after,t.after),backtest=await imageStore(v.backtest,t.backtest);
+      if(owner!==scope)throw Error('Workspace changed.');
+      put('trade~'+t.id,{...existing,...v,legacyOriginal:existing?.legacyOriginal||(existing&&!existing.version?existing:null),id:t.id,version:2,planId:t.planId||'',planSnapshot:t.planSnapshot||null,before,after,backtest,netValue:null,risk:null,updatedAt:new Date().toISOString()});localStorage.removeItem(dk);return;
+    }
+    const a = db['account~'+v.account], other = journal().filter(x => x.id !== t.id), calc = tradeCalc(v, a, other,existing?.risk);
+    if (!calc.valid)throw Error(calc.error);
+    if(t.planId && v.account!==t.account)throw Error('A linked trade must use the plan account.');
+    if (liveTrade(v) && db['day~'+v.date]?.noTrade)throw Error('This date has a saved no-trade declaration. Check the trade date.');
     const workspace=scope;
     const before = await imageStore(v.before, t.before), after = await imageStore(v.after, t.after);
     const backtest=await imageStore(v.backtest,t.backtest);
     if(workspace!==scope)throw Error('Account changed.');
     put('trade~'+t.id, {
-      ...v,
+      ...existing,...v,legacyOriginal:existing?.legacyOriginal||(existing&&!existing.version?existing:null),version:2,planId:t.planId||'',planSnapshot:t.planSnapshot||null,
+      netValue:calc.realized,remainingQty:calc.remaining,remainingRisk:calc.remainingRisk,entry:calc.entry,qty:calc.qty,
+      executionAt:new Date((v.executionDate||v.date)+'T'+v.time+':00+05:30').toISOString(),updatedAt:new Date().toISOString(),
       id: t.id,
       before,backtest,
       after,
       risk: calc.amount,
-      riskPct: calc.percent,
-      plannedRR: calc.rr,
+      riskPct: existing?.riskPct ?? calc.percent,
+      plannedRR: existing?.plannedRR ?? calc.rr,
+      initialTerms:existing?.initialTerms||{entry:calc.entry,stop:v.stop,target:v.target,qty:calc.qty,estimatedCosts:v.estimatedCosts,preBalance:v.preBalance,point:calc.point,unit:v.unit},
       flags: calc.flags,
       accountSnapshot: {size: a.size, stage: a.stage, firm: a.firm}
     })
+    localStorage.removeItem(dk);
   }, () => {
+    draftForm(dk);
     const f = modal.querySelector('form');
     function update(){
-      const v = Object.fromEntries(new FormData(f)), a = db['account~'+v.account], c = tradeCalc(v, a, journal().filter(x => x.id !== t.id));
+      const missed=f.elements.kind.value==='Missed';
+      for(const name of ['source','entry','stop','target','preBalance'])f.elements[name].required=!missed;
+      f.elements.entry.required=!missed&&!f.elements.fills.value.trim();
+      if(missed){f.querySelector('output').textContent='Missed setup · excluded from live totals.';return}
+      const v = Object.fromEntries(new FormData(f)), a = db['account~'+v.account], c = tradeCalc(v, a, journal().filter(x => x.id !== t.id),existing?.risk);
+      if(!c.valid){f.querySelector('output').textContent=c.error;return}
       f.querySelector('output').classList.toggle('risk-alert',!!c.flags.length);
-      f.querySelector('output').textContent = 'Estimated risk '+cash(c.amount)+' · '+pct2(c.percent)+' · planned '+num(c.rr)+' R'+(net(v) !== null && c.amount>0 ? ' · realized '+num(net(v)/c.amount)+' R': '')+(
+      f.querySelector('output').textContent = 'Estimated risk '+cash(c.amount)+' · '+pct2(c.percent)+' · planned '+num(c.rr)+' R'+(c.realized !== null && c.amount>0 ? ' · realized '+num(c.realized/c.amount)+' R': '')+(
         c.flags.length ? ' · '+c.flags.join(' · '): '')
     }
     f.oninput = update;
     f.elements.account.onchange = () => {
-      f.elements.point.value = db['account~'+f.elements.account.value].point;
+      f.elements.point.value='';f.elements.source.value='';f.elements.preBalance.value=db['account~'+f.elements.account.value].balance||db['account~'+f.elements.account.value].size;
       update()
     };
     update()
@@ -877,22 +998,24 @@ function drawdownFloor(a){
   const reference=a.mode==='End-of-day trailing'?eod:a.mode==='Trailing recorded equity'?points.map(o=>o.equity):[];
   return Math.max(+a.size,...reference)-a.size*a.dd/100
 }
-function tradeCalc(v, a, other){
-  const sign = v.direction === 'Long' ? 1: -1, dist = (v.entry-v.stop)*sign, target = (v.target-v.entry)*sign, amount = Math.abs(dist)*v.qty*v.point+Number(v.fees || 0)+Number(v.slippage||0), percent = 100*amount/a.size, rr = amount ? (target*v.qty*v.point-Number(v.fees || 0)-Number(v.slippage||0))/amount: null, b = risk(a, other, v.date), flags = [];
+function tradeCalc(v,a,other,frozen){
+  let result;try{result=execution(v,frozen)}catch(e){return {valid:false,error:e.message,flags:[]}}
+  const {amount,percent}=result,b=risk(a,other,v.date),flags=[];
+  if(result.discrepancy)flags.push('Broker net differs from fills');
   if (Math.max(percent,100*Number(v.actualRisk||0)/a.size)>a.per)flags.push('Oversized risk');
   if (Math.max(amount,Number(v.actualRisk||0))>b.left)flags.push('Daily budget exceeded');
   if (other.filter(t => t.date === v.date && t.session === v.session && t.account === a.id).length >= a.max)flags.push('Session trade limit');
-  const gross = stats(other.filter(t => t.account === a.id && t.date === v.date)).sum+(net(v) || 0);
+  const gross = stats(other.filter(t => t.account === a.id && t.date === v.date)).sum+(result.realized || 0);
   if (-gross>=a.size*a.loss/100)flags.push('Daily loss limit');
   const floor = drawdownFloor(a);
   if(a.alert!=='Off' && Math.max(percent,100*Number(v.actualRisk||0)/a.size)>=parseFloat(a.alert||'1%'))flags.push('Risk warning · '+(a.alert||'1%'));
   if (a.equity !== '' && a.equity != null && a.equity<=floor)flags.push('Equity below drawdown floor');
-  return {valid: dist>0 && target>0, amount, percent, rr, flags}
+  return {...result,valid:true,flags}
 }
 function pair(k){
   const p = db['pair~'+k] || {id: id()};
   dialog('Execution review', '<label>Actual trade<select name="trade"><option value="">Missed setup</option>'+
-    journal().map(t => '<option value="'+t.id+'" '+(t.id === p.trade ? 'selected': '')+'>'+esc(t.date+' · '+t.instrument+' · '+t.time)+'</option>').join('')+
+    scopedRows().filter(liveTrade).map(t => '<option value="'+t.id+'" '+(t.id === p.trade ? 'selected': '')+'>'+esc(t.date+' · '+t.instrument+' · '+t.time)+'</option>').join('')+
     '</select></label>'+
     field('model', 'Backtested setup', p.model, 'text', 'required')+
     field('r', 'Hypothetical R', p.r, 'number', 'step="any" required')+
@@ -901,7 +1024,7 @@ function pair(k){
     area('plan', 'Planned execution', p.plan)+
     area('lesson', 'Violations, missed setups and lessons', p.lesson)+
     fileField('image', 'Backtest screenshot')+
-    photo(p.image), async v => put('pair~'+p.id, {...v, id: p.id, image: await imageStore(v.image, p.image)}))
+    photo(p.image), async v => put('pair~'+p.id, {...v, account:deskAccount()?.id||'', id: p.id, image: await imageStore(v.image, p.image)}))
 }
 function goal(k){
   const g = db['goal~'+k] || {id: id(), progress: 0};
@@ -999,12 +1122,12 @@ function routine(groupIndex = 0){
     });
   })
 }
-function exportData(type){
+function exportData(type, entries=journal()){
   let data;
-  if (type === 'JSON')data = JSON.stringify({exportedAt: new Date().toISOString(), records: db}, null, 2);else{
-    const cols = ['date','time','account','instrument','direction','model','session','entry','exit','qty','stop','target','risk','actualRisk','plannedRR','pnl','fees','slippage','net','rules','lesson'];
-    const csv = v => '"'+String(v ?? '').replace(/^[=+@-]/, m => "'"+m).replaceAll('"', '""')+'"';
-    data = [cols, ...journal().map(t => cols.map(k => k === 'net' ? net(t): t[k]))].map(r => r.map(csv).join(',')).join('\r\n')
+  if (type === 'JSON')data = JSON.stringify({version:2,exportedAt: new Date().toISOString(), records: db}, null, 2);else{
+    const cols = ['ticket','kind','planId','date','time','account','instrument','direction','model','session','entry','exit','qty','stop','target','risk','actualRisk','plannedRR','pnl','fees','slippage','net','rules','entryReason','exitReason','lesson'];
+    const csv = v => '"'+(numeric(v)!==null?String(v):String(v ?? '').replace(/^[=+@-]/, m => "'"+m)).replaceAll('"', '""')+'"';
+    data = [cols, ...entries.map(t => cols.map(k => k === 'net' ? net(t): k==='ticket' ? t.brokerTicket||t.id : t[k]))].map(r => r.map(csv).join(',')).join('\r\n')
   }
   const url = URL.createObjectURL(new Blob([data], {type: type === 'JSON' ? 'application/json': 'text/csv'}));
   const a = document.createElement('a');
@@ -1197,7 +1320,7 @@ function go(n, reveal=false, taskId){
       row?.scrollIntoView({block:'center'});
     } else if(reveal)root.querySelector('.quest[open] summary')?.scrollIntoView({block:'nearest'});
   };
-  if (screen !== n && document.startViewTransition && prefs().motion !== 'Reduced' &&
+  if (classic && screen !== n && document.startViewTransition && prefs().motion !== 'Reduced' &&
     !matchMedia('(prefers-reduced-motion: reduce)').matches){
     const transition=document.startViewTransition(update);
     transition.ready.catch(err=>{
@@ -1253,6 +1376,7 @@ function handleAction(action,k,b){
           put('trade~'+k,{...db['trade~'+k],deleted:true});render();notice('Trade removed');
         }break;
       case 'shareReview':shareReview(b.closest('.line'),k).catch(report);break;
+      case 'lifeMode':sessionStorage.removeItem('valdraex.classic');location.reload();break;
       case 'nav':
         go(k);
         break;
@@ -1313,6 +1437,14 @@ function handleAction(action,k,b){
         setPref({slim: !prefs().slim});
         render();
         break;
+      case 'tradeDetails':tradeDetails(k);break;
+      case 'usePlan':editPlan('',db['plan~'+k]);break;
+      case 'editPlan':editPlan(k);break;
+      case 'fromPlan':trade('',db['plan~'+k]);break;
+      case 'csvImport':importBroker();break;
+      case 'deskExport':exportData('CSV',scopedRows().filter(t=>allDates||t.date===dateAtDesk()));break;
+      case 'askReview':reviewQuestion=k;render();break;
+      case 'blunt':bluntReview=!bluntReview;render();break;
       case 'section':
         section = k;
         render();
@@ -1395,6 +1527,9 @@ root.addEventListener('toggle', e => {
   }
 }, true);
 root.addEventListener('change', e => {
+  if(e.target.id==='deskRange'){allDates=e.target.value==='All dates';render();return}
+  if(e.target.id==='deskAccount'){accountFilter=e.target.value;setPref({active:accountFilter});render();return}
+  if(e.target.id==='deskDate'){deskDate=e.target.value;render();return}
   if(e.target.id==='tradeSort'){sortTrades=e.target.value;document.querySelector('#tradeRows').innerHTML=tradeRows()}
   if (e.target.dataset.state)changeState(e.target.dataset.state, e.target.value);
   if (e.target.id === 'accountFilter'){
@@ -1431,6 +1566,7 @@ function checkClock(){
   const t = document.querySelector('#clock');
   if (t)t.textContent = now+' IST';
   updateScene();
+  if(!classic&&!opening&&['Home','Week'].includes(screen)&&life.refresh())render();
   const next = document.querySelector('#upNext');
   if (next && next.dataset.minute !== now && !next.contains(document.activeElement)){
     next.dataset.minute = now;
@@ -1845,8 +1981,10 @@ const controls = createControls({
     });
   }
 });
+const life=createLife({root,modal,prefs,setPref,db:()=>db,list,put,today,clockNow,istTime,nyTime,evaluateGroup,applicable,days,activities,tmpl,dialog,field,sel,area,esc,id,symbols,button,go,render,notice,pct,journal,stats,cash,exportData,phase,owner:()=>scope,open:handleAction,
+  desk:k=>{section=k;deskDate=today();go('Trading')},status:()=>cloud?pending?'Syncing':syncIssue?'Sync paused':'Cloud workspace':'On this device'});
 window.addEventListener('vx-auth-ready', render);
 window.addEventListener('vx-recover', () => authDialog('Update password'));
 init();
-if(!localStorage.getItem(coverKey)&&!location.hash.includes('type=recovery'))showCover();
+if(classic&&!localStorage.getItem(coverKey)&&!location.hash.includes('type=recovery'))showCover();
 window.dispatchEvent(new Event('vx-ready'));

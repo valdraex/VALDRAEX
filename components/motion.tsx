@@ -1,5 +1,6 @@
 'use client';
 import {useLayoutEffect, useState} from 'react';
+import {motion, useReducedMotion} from 'motion/react';
 import {createRoot, type Root} from 'react-dom/client';
 import gsap from 'gsap';
 import {useGSAP} from '@gsap/react';
@@ -61,6 +62,22 @@ class Shortcut extends HTMLElement {
   }
 }
 
+// Browser-only feedback during workspace navigation. The portable shell uses CSS.
+function PageSweep(){
+  const reduce=useReducedMotion();
+  const [sequence,setSequence]=useState(0);
+  useLayoutEffect(()=>{
+    const advance=()=>setSequence(n=>n+1);
+    window.addEventListener('vx-life-page',advance);
+    return ()=>window.removeEventListener('vx-life-page',advance);
+  },[]);
+  if(!sequence||reduce||calm()||document.body.dataset.motion!=='full')return null;
+  return <motion.div key={sequence} aria-hidden="true"
+    style={{position:'fixed',top:0,left:0,right:0,height:2,background:'var(--gold)',zIndex:18,pointerEvents:'none',transformOrigin:'left'}}
+    initial={{scaleX:0,opacity:0}} animate={{scaleX:[0,.8,1],opacity:[0,.8,0]}}
+    transition={{duration:.5,times:[0,.53,1],ease:'easeOut'}}/>;
+}
+
 export function MotionDirector(){
   useGSAP(()=>{
     if(!customElements.get('vx-counter'))customElements.define('vx-counter',Readout);
@@ -97,5 +114,5 @@ export function MotionDirector(){
       entrance?.kill();watch?.kill();
     };
   },[]);
-  return null;
+  return <PageSweep/>;
 }

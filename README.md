@@ -1,8 +1,33 @@
-# VALDRÆX
+# VALDRÆX — 2027 Life OS
+
+## Open Life OS
+
+Open the portable HTML in a desktop browser for offline use. For an installable version, follow **Run locally** below and use the browser's install command. On iPhone open the hosted site in Safari and choose Share → Add to Home Screen. Open it once online so the service worker can cache the workspace. Browser profiles, portable files and hosted URLs have separate local storage.
+
+- **Today** shows the current date in India. Use the sliders to move, hide or widen widgets. Focus filters the dashboard. Use the timer for a timed session. Click the score to see eligible tasks and weights.
+- **Week** starts Monday. Enter “Backtest NAS100 Tuesday 8am” and check the date and time before saving. Drag an upcoming single block to a different day or open it to edit. Open a recurring block to excuse one date or stop the series. Grace is configurable per block.
+- **Trading** retains the journal. Create an account, open Plans, then link executions and backtests. The session clock reflects US daylight saving. Use Review to compare rule adherence and P&L separately. Your own account and contract inputs determine the calculations.
+- **Year** starts in 2027. Select a month for weekly averages, a day for the breakdown or Goal for targets and quarterly milestones. Use the arrows to view other years.
+- **Notes** saves edits locally as you type. The preview supports headings, emphasis and bold. Dictation depends on the browser and may use its speech service.
+- **Me** includes themes, appearance controls, reminders, schedule editing, Classic mode and the setup interview. Export setup to obtain a version 1 JSON template. Keep all its keys and string values, edit it locally or with an assistant, paste into Import setup and inspect the preview. Habits, theme and health targets apply directly. Free-text answers are reference material. Timed schedules and measurable goals have separate editors.
+
+## Scoring and storage
+
+Life OS counts completed weight divided by eligible weight, including priorities, habits, routine tasks and scheduled blocks. The other wellness and market checklists are reference logs. Rest, excused and future dates never reduce completed history. Weekly and monthly aggregates average only finalized scored dates. Change task weights using the routine editor and enable Weighted in Settings. New schedules apply to future snapshots. A scheduled block locks after its chosen grace period. Existing sealed routine completions retain their one-hour server grace rule. Use the historical correction flow for those records. The Classic reports retain their original routine-only formula.
+
+**Backup and restore.** In Me, choose Backup JSON. Keep it private. Restore accepts the earlier unversioned backup or version 2 JSON, shows the record count and opens a separate local copy after Save. Select Return to original workspace to leave it. No restore writes into an authenticated workspace. Use the same browser and URL to reopen your original device records. Backup exports reference chart IDs and do not package the private image files. Keep independent copies of attachments. Trades CSV is for analysis. It cannot restore all workspace data.
+
+## Build and preview
+
+The existing Next.js React and TypeScript host is retained so the Supabase adapters and previous routes keep working. The portable build uses the same browser modules with embedded assets. Run `pnpm portable` to generate `release/VALDRAEX-Life-OS.html`. Run `pnpm build` and `pnpm start` for a production build. Vercel detects Next.js using package.json and the pnpm lockfile. Deploy a non-main branch to Preview. The existing next.config.mjs uses the isolated preview Supabase project when VERCEL_ENV is preview or VOYAGE_PREVIEW is 1. Keep credentials out of source control. Test authentication with a preview account before a production promotion.
+
+Run `pnpm test`, `pnpm typecheck`, `pnpm portable` and `pnpm test:ui`. The Playwright tests use Edge on Windows and Chromium elsewhere. The first two browser suites explicitly exercise Classic mode. The Life OS suite tests the default shell.
+
+## Classic workspace
 
 VALDRÆX is a personal workspace for daily protocols, discipline scoring, trading, fitness and journaling. The hosted app uses Supabase. The standalone edition keeps records in the current browser.
 
-## Personalize Today
+### Personalize Classic Today
 
 Use the landscape button beside the clock to choose a photograph or follow the time of day in India. Automatic mode shows Waikato in the morning, Chamonix in the afternoon, Alpenglow in the evening and Starlight at night. Twilight is available in the picker. The sliders beside Log trade open dashboard customization. Settings includes light and dark themes and a reduced motion option.
 
@@ -29,8 +54,8 @@ The Next.js app defaults to the existing VALDRÆX Supabase project using its pub
 - The Reminders bell next to the India-time clock opens custom timed alerts, daily and weekly recurrence, protocol alerts, quiet hours, and a test alert. In-app protocol reminders default to enabled for workspaces without an explicit selection.
 - Keep the workspace open for scheduled reminders. The standalone HTML shows in-app alerts. On the hosted or localhost version, select **Enable system alerts** and grant browser permission.
 
-## Verification
+## Classic verification
 
 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`. The lint command runs JavaScript syntax checks. For isolated Edge browser checks, run `node tests/browser.mjs release/VALDRAEX.html`. Set `BROWSER_PATH` to use another Chromium executable.
 
-See [BUILD_STATUS.md](BUILD_STATUS.md) for the verification and release notes.
+

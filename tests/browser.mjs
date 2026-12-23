@@ -67,7 +67,7 @@ try{
   await cmd('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await cmd('Page.enable');
   await cmd('Runtime.enable');
-  await cmd('Page.addScriptToEvaluateOnNewDocument', {source: "const RealDate=Date;window.__qaNow=RealDate.parse('2026-12-11T13:00Z');window.Date=class extends RealDate {constructor(...a){super(...(a.length?a:[window.__qaNow]))}static now(){return window.__qaNow}};const nativeInterval=window.setInterval;window.setInterval=(fn,delay,...rest)=>nativeInterval(fn,delay===15000?80:delay,...rest)"});
+  await cmd('Page.addScriptToEvaluateOnNewDocument', {source: "sessionStorage.setItem('valdraex.classic','1');const RealDate=Date;window.__qaNow=RealDate.parse('2026-12-11T13:00Z');window.Date=class extends RealDate {constructor(...a){super(...(a.length?a:[window.__qaNow]))}static now(){return window.__qaNow}};const nativeInterval=window.setInterval;window.setInterval=(fn,delay,...rest)=>nativeInterval(fn,delay===15000?80:delay,...rest)"});
   await cmd('Page.navigate', {url: 'http://127.0.0.1:4187/os/index.html'});
   for (let i = 0;i<60 && !await js("!!document.querySelector('h1')");i++)await delay(100);
   assert.equal(await js("document.querySelector('h1').textContent"), 'Good evening, Captain');
@@ -231,7 +231,7 @@ try{
   await form({name: 'QA account', firm: 'Journal test'});
   await click('trade');
   await js("(async()=>{const file=new File([await(await fetch('/os/icon-192.png')).blob()],'chart.png',{type:'image/png'});const dt=new DataTransfer();dt.items.add(file);document.querySelector('input[name=before]').files=dt.files})()");
-  await form({entry: 100, stop: 99, target: 102, qty: 1, pnl: 2, model: 'Sweep', rules: 'Followed'});
+  await form({source:'QA contract verification',point:1,preBalance:5000,entry: 100, stop: 99, target: 102, qty: 1, pnl: 2, model: 'Sweep', rules: 'Followed'});
   await click('nav', 'Trading');
   assert.ok(await js("document.querySelector('#tradeRows').innerText.includes('NAS100')"));
   await click('trade', await js("document.querySelector('#tradeRows button').dataset.arg"));
@@ -342,6 +342,7 @@ try{
   assert.ok(await js("document.body.innerText.includes('Adjusted score')"));
   await click('nav','Trading');
   await click('section','Trades');
+  await js("const picker=document.querySelector('#deskRange');picker.value='All dates';picker.dispatchEvent(new Event('change',{bubbles:true}))");
   await js("window.confirm=()=>false");
   await click('deleteTrade');
   assert.ok(await js("document.querySelector('#tradeRows').innerText.includes('NAS100')"));
@@ -350,6 +351,29 @@ try{
   assert.ok(await js("!document.querySelector('#tradeRows').innerText.includes('NAS100')"));
   await click('restoreTrade');
   assert.ok(await js("document.querySelector('#tradeRows').innerText.includes('NAS100')"));
+  await click('section','Premarket');
+  await click('editPlan','');
+  await form({instrument:'TEST INDEX',date:'2026-12-11',bias:'Bullish',trigger:'Sweep then displacement',entry:100,stop:80,target:140});
+  const planKey=await js("document.querySelector('[data-act=fromPlan]').dataset.arg");
+  await click('fromPlan',planKey);
+  assert.equal(await js("document.querySelector('dialog [name=entry]').value"),'100');
+  await form({date:'2026-12-11',qty:0.5,point:10,source:'Hypothetical QA contract',estimatedCosts:2,preBalance:5000,pnl:200,fees:2,rules:'Followed'});
+  await click('editPlan',planKey);await form({trigger:'Changed after execution'});
+  await js("const input=document.querySelector('#deskDate');input.value='2026-12-11';input.dispatchEvent(new Event('change',{bubbles:true}))");
+  await click('section','Execution review');
+  assert.ok(await js("document.querySelector('.compare-grid').innerText.includes('Sweep then displacement')"));
+  assert.ok(await js("document.querySelector('.compare-grid').innerText.includes('1.94')"));
+  await click('section','Trades');await click('csvImport');
+  const uploadCsv=()=>js("(()=>{const d=new DataTransfer();d.items.add(new File(['ticket,date,instrument,net\\nT1,2026-12-11,CSVTEST,-3'], 'trades.csv'));document.querySelector('input[name=csv]').files=d.files;document.querySelector('dialog form').requestSubmit()})()");
+  await uploadCsv();await delay(250);await click('csvImport');await uploadCsv();await delay(200);
+  assert.ok(await js("document.querySelector('dialog').open"));await js("document.querySelector('#close').click()");
+  assert.equal(await js("Object.keys(localStorage).filter(k=>k.includes('trade~mt-')).length"),1);
+  await click('section','Overview');
+  for(const [width,height] of [[1440,900],[390,844]]){
+    await cmd('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});await delay(350);
+    assert.ok(await js("document.documentElement.scrollWidth<=innerWidth"));
+    await writeFile('release/journal-qa/after-'+width+'.png',Buffer.from((await cmd('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  }
   if (process.argv[2]) {
     await cmd('Page.navigate', {url:pathToFileURL(path.resolve(process.argv[2])).href});
     for (let i=0;i<50 && !await js("document.querySelector('h1')?.textContent === 'Good evening, Captain'");i++) await delay(100);

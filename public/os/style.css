@@ -1607,3 +1607,27 @@ dialog>.focus-alarm{position:sticky;top:0;margin:10px}
  .focus-panel{gap:10px}
  .focus-panel .watch{width:min(188px,50vw,25dvh)}
 }
+
+/* Trading uses the active theme and the existing motion preferences. */
+.desk-tools,.desk-tabs,.desk-metrics,.compare-grid{display:grid;gap:12px}
+.desk-tools{grid-template-columns:minmax(145px,1fr) minmax(140px,220px) auto;align-items:end;margin:0 0 14px}
+.desk-tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);padding-bottom:8px}
+.desk-tabs button{min-height:44px;background:transparent;border:0;border-radius:6px;padding:8px 16px}
+.desk-tabs .active{color:var(--gold);background:var(--panel);box-shadow:inset 0 -2px var(--gold)}
+.desk-metrics{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--panel);margin:14px 0;font-variant-numeric:tabular-nums}
+.desk-metrics~.card,.desk-tabs~.card{margin-bottom:12px}
+.compare-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:12px 0}
+.compare-grid article{background:var(--field);border:1px solid var(--border);border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.journal-entry .entry-name{border:0;background:none;padding:2px;color:var(--gold);font-weight:650}
+.journal-entry{font-variant-numeric:tabular-nums}
+dialog.trade-drawer{margin:0 0 0 auto;height:100dvh;max-height:100dvh;max-width:100vw;width:420px;border-radius:12px 0 0 12px}
+@media(max-width:660px){.desk-tools{grid-template-columns:1fr 1fr}.desk-tools>button{grid-column:1/-1}.desk-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}.desk-tabs button{padding:6px 0;font-size:13px}.desk-metrics{grid-template-columns:1fr 1fr}.compare-grid{grid-template-columns:1fr}.journal-entry{flex-wrap:wrap}.desk-tools input,.desk-tools select{min-width:0;width:100%}}
+
+body[data-page="Trading"] main .heading h1{font-size:clamp(1.8rem,3.25vw,2.95rem);letter-spacing:-.035em}
+body[data-page="Trading"] main .heading{margin-bottom:16px}
+.journal-table{border-collapse:collapse;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+.journal-table th,.journal-table td{padding:10px 7px;border-bottom:1px solid var(--border);vertical-align:middle}
+.journal-table thead th{font-size:11px;color:var(--muted);font-weight:600}.journal-table small{display:block;color:var(--muted)}
+.journal-table .entry-name{border:0;background:transparent;padding:3px 0;color:var(--gold);font-weight:650}
+.journal-table .gain{color:var(--green)}.journal-table .loss{color:var(--red)}
+@media(max-width:740px){.journal-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.journal-table tbody,.journal-table tr{display:block}.journal-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px;border-bottom:1px solid var(--border);padding:8px 0}.journal-table th,.journal-table td{border:0;padding:3px 1px;font-size:12px}.journal-table .actions{justify-content:end}.journal-table td:nth-child(even){text-align:right}.journal-table td:nth-child(4)::before{content:'Net ';color:var(--muted)}.journal-table td:nth-child(5)::before{content:'Rules · ';color:var(--muted)}}

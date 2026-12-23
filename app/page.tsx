@@ -12,6 +12,7 @@ export default function Workspace(){
    let mounted=true;
    let stop:undefined|(()=>void);
    const start=()=>{
+     if (localStorage.getItem('valdraex.restore'))return;
      if (useFirebase) {
        void import('../lib/firebase').then(m=>{if(mounted)stop=m.connectWorkspace()});
      } else stop=connectSupabase();

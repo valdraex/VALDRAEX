@@ -7,7 +7,7 @@ export default defineConfig({
   testMatch: '**/*.spec.mjs',
   outputDir: 'test-results/valdraex-ui',
   reporter: 'list',
-  webServer: {
+  webServer: process.env.VX_EXTERNAL_SERVER ? undefined : {
     command: process.env.VX_NEXT ? 'pnpm start --hostname 127.0.0.1' : 'node serve.mjs',
     env: { PORT: port },
     url: baseURL + '/os/index.html',

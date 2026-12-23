@@ -1,4 +1,5 @@
-import {test, expect} from '@playwright/test';
+import {test, expect} from './edge-fixture.mjs';
+test.beforeEach(async({page})=>{await page.addInitScript(()=>sessionStorage.setItem('valdraex.classic','1'))});
 import {AxeBuilder} from '@axe-core/playwright';
 import sharp from 'sharp';
 

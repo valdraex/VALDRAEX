@@ -16,7 +16,7 @@ export const groups = [
   [
     "Afternoon",
     "12:30",
-    "17:30",
+    "18:30",
     10,
     "Lunch|Rest and recovery|Educational content|Pending academic work|Time-box recreation, including VALORANT"
   ],
@@ -123,37 +123,27 @@ export const nyTime = (date, time) => {
   return new Date(Date.parse(date+'T00:00Z')+((12-nyHour+h)*60+m)*60000)
 };
 export const istTime = d => new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit'}).format(d);
-export const net = t => t.pnl === '' || t.pnl == null ? null: Number(t.pnl)-Number(t.fees || 0)-Number(t.slippage || 0);
+export const net = t => t.version===2 ? (typeof t.netValue==="number" && Number.isFinite(t.netValue) ? t.netValue : null) : t.pnl === '' || t.pnl == null ? null: Number(t.pnl)-Number(t.fees || 0)-Number(t.slippage || 0);
 export function stats(trades){
-  const closed = trades.filter(t => net(t) !== null).sort((a, b) => (a.date+a.time).localeCompare(b.date+b.time));
-  let profit = 0, loss = 0, sum = 0, peak = 0, dd = 0, wins = 0;
-  const curve = [0], rs = [];
-  for (const t of closed){
-    const p = net(t);
-    sum += p;
-    peak = Math.max(peak, sum);
-    dd = Math.max(dd, peak-sum);
-    profit += Math.max(0, p);
-    loss += Math.max(0, -p);
-    wins += p>0;
-    if (t.risk>0)rs.push(p/t.risk);
-    curve.push(sum)
+  const rows=trades.filter(t=>!t.deleted&&!['Backtested','Missed'].includes(t.kind)&&net(t)!==null)
+    .sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  let sum=0,peak=0,dd=0,profit=0,loss=0,wins=0,losers=0,count=0;
+  const curve=[0],rs=[];
+  for(const t of rows){
+    const p=net(t);
+    sum+=p;peak=Math.max(peak,sum);dd=Math.max(dd,peak-sum);curve.push(sum);
+    if(t.remainingQty>0)continue;
+    count++;
+    if(p>0){profit+=p;wins++}
+    if(p<0){loss-=p;losers++}
+    if(t.risk>0)rs.push(p/t.risk);
   }
-  return {
-    count: closed.length,
-    sum,
-    avgWin:wins?profit/wins:null,
-    avgLoss:loss?-loss/closed.filter(t=>net(t)<0).length:null,
-    dd,
-    curve,
-    win: closed.length ? 100*wins/closed.length: null,
-    pf: loss ? profit/loss: profit ? Infinity: null,
-    r: rs.length ? rs.reduce((a, b) => a+b, 0)/rs.length: null
-  }
+  return {count,sum,dd,curve,observed:rows.length,avgWin:wins?profit/wins:null,avgLoss:losers?-loss/losers:null,
+    win:count?100*wins/count:null,pf:loss?profit/loss:null,r:rs.length?rs.reduce((a,b)=>a+b,0)/rs.length:null};
 }
 export function risk(a, rows, date){
-  const ts = rows.filter(t => t.account === a.id && t.date === date);
-  const used = ts.reduce((s, t) => s+(net(t) === null ? Number(t.risk): Math.max(0, -net(t))), 0);
+  const ts = rows.filter(t => !t.deleted && !['Missed','Backtested'].includes(t.kind) && t.account === a.id && t.date === date);
+  const used = ts.reduce((s, t) => s+(t.remainingRisk ?? (net(t) === null ? Number(t.risk)||0:0))+Math.max(0,-(net(t)??0)), 0);
   return {used, left: a.size*a.daily/100-used, count: ts.length}
 }
 
